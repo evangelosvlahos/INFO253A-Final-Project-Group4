@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  MONTHS, MONTHS_LONG, WEEKDAYS, addDays, daysInMonth, fmtDayShort, fmtDayTitle, fmtDayTitleShort,
-  fmtMinutes, fmtMonthDay, fmtShort, fromISODate, startOfMonth, startOfWeek, today, toISODate,
+  MONTHS, MONTHS_LONG, WEEKDAYS, addDays, fmtDayShort, fmtDayTitle, fmtDayTitleShort,
+  fmtMinutes, fmtMonthDay, fmtShort, fromISODate, monthCells, startOfMonth, startOfWeek, today, toISODate,
 } from '../utils/dates.jsx'
-import { addMinutes, formatShortTime, formatWorkoutTime } from '../utils/time.jsx'
-import { describe, distanceOf } from '../utils/workout.jsx'
+import { formatEndTime, formatShortTime, formatWorkoutTime, toMinutes } from '../utils/time.jsx'
+import { describe, distanceOf, FEEL_LABELS } from '../utils/workout.jsx'
 import { CalendarIcon, ChevronLeft, ChevronRight, CloseIcon, MenuIcon, WorkoutIcon } from './Icons.jsx'
 import EmptyState from './EmptyState.jsx'
 import { FeelScore, WorkoutStats } from './WorkoutStats.jsx'
@@ -111,8 +111,9 @@ function Home({ workouts, timeFormat, tools, onOpen, onAll }) {
               </span>
               <span className="earlier-text">
                 <span className="name">{workout.name}</span>
-                <span className="sub">
-                  {fmtDayShort(workout.date)} · {fmtMinutes(workout.durationMinutes)}
+                <span className="sub workout-meta">
+                  <span>{fmtDayShort(workout.date)} · {fmtMinutes(workout.durationMinutes)}</span>
+                  <FeelScore workout={workout} compact />
                 </span>
               </span>
             </button>
@@ -141,7 +142,10 @@ function DayCard({ workout, timeFormat, onOpen }) {
   const description = describe(workout)
   return (
     <button type="button" className="day-card rise" onClick={() => onOpen(workout.id)}>
-      <span className="day-card-title">{workout.name}</span>
+      <span className="day-card-title workout-heading">
+        <WorkoutIcon workout={workout} />
+        <span>{workout.name}</span>
+      </span>
       <span className="day-card-when">{formatWorkoutTime(workout.time, timeFormat)}</span>
       <span className="desc-row">
         {description && <span className="day-card-desc">{description}</span>}
@@ -177,7 +181,7 @@ function Timeline({ items, timeFormat, onOpen }) {
             >
               <span className="tl-times">
                 <span>{formatShortTime(workout.time, timeFormat)}</span>
-                <span>{formatShortTime(addMinutes(workout.time, workout.durationMinutes), timeFormat)}</span>
+                <span>{formatEndTime(toMinutes(workout.time) + workout.durationMinutes, timeFormat, true)}</span>
               </span>
               <span className="tl-node" aria-hidden="true">
                 <WorkoutIcon workout={workout} />
@@ -197,7 +201,10 @@ function Timeline({ items, timeFormat, onOpen }) {
                 <span className="tl-body">
                   <span className="tl-main">
                     <span className="tl-title">{workout.name}</span>
-                    <span className="tl-desc">{brief}</span>
+                    <span className="tl-desc workout-meta">
+                      <span>{brief}</span>
+                      <FeelScore workout={workout} compact />
+                    </span>
                   </span>
                 </span>
               )}
@@ -212,6 +219,25 @@ function Timeline({ items, timeFormat, onOpen }) {
 
 /* ---------- calendar: week strip ---------- */
 
+function calendarDayLabel(day, workouts) {
+  const date = fmtShort(day)
+  if (workouts.length === 0) return date
+  if (workouts.length > 1) return `${date}, ${workouts.length} workouts`
+  const feeling = FEEL_LABELS[workouts[0].feeling]?.toLowerCase()
+  return feeling ? `${date}, 1 workout, felt ${feeling}` : `${date}, 1 workout`
+}
+
+function CalendarWorkoutDot({ workouts }) {
+  const count = workouts.length
+  return (
+    <span
+      className={count === 0 ? 'dot is-none' : count === 1 ? 'dot' : 'dot is-multiple'}
+      data-feeling={count === 1 ? workouts[0].feeling : undefined}
+      aria-hidden="true"
+    />
+  )
+}
+
 function WeekStrip({ day, byDay, onPick }) {
   const now = today()
   const start = startOfWeek(day)
@@ -221,7 +247,7 @@ function WeekStrip({ day, byDay, onPick }) {
     <div className="week" role="group" aria-label="Week">
       {days.map(value => {
         const date = fromISODate(value)
-        const count = byDay.get(value)?.length ?? 0
+        const workouts = byDay.get(value) ?? []
         return (
           <button
             type="button"
@@ -229,12 +255,12 @@ function WeekStrip({ day, byDay, onPick }) {
             className={['week-day', value === day ? 'is-selected' : '', value === now ? 'is-today' : ''].join(' ')}
             disabled={value > now}
             aria-pressed={value === day}
-            aria-label={`${fmtShort(value)}${count ? `, ${count} workout${count > 1 ? 's' : ''}` : ''}`}
+            aria-label={calendarDayLabel(value, workouts)}
             onClick={() => onPick(value)}
           >
             <span className="dow">{WEEKDAYS[date.getDay()]}</span>
             <span className="n">{date.getDate()}</span>
-            <span className={`dot ${count ? '' : 'is-none'}`} />
+            <CalendarWorkoutDot workouts={workouts} />
           </button>
         )
       })}
@@ -259,10 +285,7 @@ function MonthSheet({ day, byDay, onPick, onClose }) {
   const first = fromISODate(month)
   const year = first.getFullYear()
   const nowYear = fromISODate(now).getFullYear()
-  const cells = [
-    ...Array(first.getDay()).fill(null), // Sunday start
-    ...Array.from({ length: daysInMonth(month) }, (_, index) => toISODate(new Date(year, first.getMonth(), index + 1))),
-  ]
+  const cells = monthCells(month)
 
   return (
     <div className="sheet-layer">
@@ -340,7 +363,7 @@ function MonthSheet({ day, byDay, onPick, onClose }) {
             ))}
             {cells.map((value, index) => {
               if (!value) return <span key={`p${index}`} />
-              const count = byDay.get(value)?.length ?? 0
+              const workouts = byDay.get(value) ?? []
               return (
                 <button
                   type="button"
@@ -348,11 +371,11 @@ function MonthSheet({ day, byDay, onPick, onClose }) {
                   className={`month-day ${value === day ? 'is-selected' : ''}`}
                   disabled={value > now}
                   aria-pressed={value === day}
-                  aria-label={`${fmtShort(value)}${count ? `, ${count} workout${count > 1 ? 's' : ''}` : ''}`}
+                  aria-label={calendarDayLabel(value, workouts)}
                   onClick={() => onPick(value)}
                 >
                   <span className="n">{fromISODate(value).getDate()}</span>
-                  <span className={`dot ${count ? '' : 'is-none'}`} />
+                  <CalendarWorkoutDot workouts={workouts} />
                 </button>
               )
             })}

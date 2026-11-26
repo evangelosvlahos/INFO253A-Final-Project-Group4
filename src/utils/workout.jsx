@@ -2,13 +2,10 @@ import { fmtMinutes } from './dates.jsx'
 
 /* What a workout says about itself: its labels, headline numbers and one-line description. */
 
-/** How it felt, 1 to 5. */
-export const FEEL_LABELS = { 1: 'Drained', 2: 'Heavy', 3: 'Steady', 4: 'Good', 5: 'Strong' }
+/** How it felt, 1 to 4. */
+export const FEEL_LABELS = { 1: 'Drained', 2: 'Heavy', 3: 'Steady', 4: 'Good' }
 
-export const ALL_FEELS = [1, 2, 3, 4, 5]
-
-/** "1 point", "4 points" */
-export const points = feeling => `${feeling} ${feeling === 1 ? 'point' : 'points'}`
+export const ALL_FEELS = Object.keys(FEEL_LABELS).map(Number)
 
 export const TYPE_LABELS = { running: 'Run', lifting: 'Lift', yoga: 'Yoga', walking: 'Walk', other: 'Other' }
 

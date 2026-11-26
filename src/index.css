@@ -1,11 +1,10 @@
 /* Design foundation: the palette, type and sizes every screen draws from.
-   Component styles live in App.css and beside each component. */
+   Component styles live beside each component. */
 
 :root {
   color-scheme: dark;
 
-  /* Dark is the default theme. The whole palette: near-black neutrals, white ink,
-     and one accent (a soft blue). */
+  /* Dark is the default theme, with near-black neutrals, white ink, and a soft blue accent. */
   --paper: #0e0e10;
   --paper-2: #17171a;
   --paper-3: #26262b;
@@ -16,6 +15,11 @@
   --accent: #8fb6ff;
   /* Text and icons that sit on the accent. */
   --accent-ink: #0d1524;
+  /* Apple's default dark system colors: red, orange, yellow, green. */
+  --feel-drained: #ff4245;
+  --feel-heavy: #ff9230;
+  --feel-steady: #ffd600;
+  --feel-good: #30d158;
 
   /* System fonts: SF Pro on Apple devices, the platform's own UI font elsewhere. */
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", system-ui, "Helvetica Neue", sans-serif;
@@ -45,7 +49,17 @@
   --line: #e2e2e6;
   --accent: #2f6fe4;
   --accent-ink: #ffffff;
+  /* Apple's default light system colors in the same order. */
+  --feel-drained: #ff383c;
+  --feel-heavy: #ff8d28;
+  --feel-steady: #ffcc00;
+  --feel-good: #34c759;
 }
+
+[data-feeling="1"] { --feeling-color: var(--feel-drained); }
+[data-feeling="2"] { --feeling-color: var(--feel-heavy); }
+[data-feeling="3"] { --feeling-color: var(--feel-steady); }
+[data-feeling="4"] { --feeling-color: var(--feel-good); }
 
 /* Small phones: tighter margins. */
 @media (max-width: 359px) {
@@ -274,6 +288,18 @@ a:focus-visible,
   background: currentColor;
   mask: center / contain no-repeat;
   -webkit-mask: center / contain no-repeat;
+  color: var(--feeling-color, inherit);
+}
+
+.workout-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.workout-heading .glyph {
+  flex-shrink: 0;
 }
 
 /* A segmented choice: a few short options, one of them picked. */

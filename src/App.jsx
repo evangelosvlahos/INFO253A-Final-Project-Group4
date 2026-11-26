@@ -9,6 +9,7 @@ import WorkoutDetail from './components/WorkoutDetail.jsx'
 import Settings from './components/Settings.jsx'
 import Stats from './components/Stats.jsx'
 import { ENV_API_KEY } from './services/gemini.jsx'
+import { addDays, today } from './utils/dates.jsx'
 import { isValidTime } from './utils/time.jsx'
 
 /**
@@ -18,7 +19,7 @@ import { isValidTime } from './utils/time.jsx'
  * @property {string} date YYYY-MM-DD (local date).
  * @property {string} time Workout start time, HH:mm (24-hour local time).
  * @property {number} durationMinutes
- * @property {1 | 2 | 3 | 4 | 5} feeling 1 = very bad, 5 = great.
+ * @property {1 | 2 | 3 | 4} feeling 1 = drained, 4 = good.
  * @property {string} [notes]
  */
 
@@ -36,14 +37,22 @@ import { isValidTime } from './utils/time.jsx'
  */
 
 const STORAGE_KEY = 'fitness-log-workouts-v2'
+const SAMPLE_VERSION_KEY = 'fitness-log-sample-version'
+const SAMPLE_VERSION = '2'
 const PREFERENCES_KEY = 'fitness-log-preferences'
+const sampleDay = today()
+const legacySampleDates = new Map([
+  ['1', '2026-11-04'],
+  ['2', '2026-11-03'],
+  ['3', '2026-11-02'],
+])
 
 /** @type {Workout[]} */
 const sampleWorkouts = [
   {
     id: '1',
     name: 'Morning run',
-    date: '2026-11-04',
+    date: sampleDay,
     time: '07:30',
     durationMinutes: 30,
     feeling: 4,
@@ -54,7 +63,7 @@ const sampleWorkouts = [
   {
     id: '2',
     name: 'Strength training',
-    date: '2026-11-03',
+    date: addDays(sampleDay, -1),
     time: '17:45',
     durationMinutes: 45,
     feeling: 3,
@@ -74,18 +83,74 @@ const sampleWorkouts = [
   {
     id: '3',
     name: 'Yoga',
-    date: '2026-11-02',
+    date: addDays(sampleDay, -1),
     time: '18:00',
     durationMinutes: 20,
-    feeling: 5,
+    feeling: 4,
     notes: 'A short stretch after class.',
     type: 'yoga',
     data: {},
+  },
+  {
+    id: '4',
+    name: 'Hill walk',
+    date: addDays(sampleDay, -4),
+    time: '12:10',
+    durationMinutes: 55,
+    feeling: 2,
+    notes: 'The last uphill stretch felt tougher than usual.',
+    type: 'walking',
+    data: { distanceKm: 4.2 },
+  },
+  {
+    id: '5',
+    name: 'Long trail run',
+    date: addDays(sampleDay, -8),
+    time: '08:15',
+    durationMinutes: 68,
+    feeling: 1,
+    notes: 'Low energy on the way back. Walked the last hill.',
+    type: 'running',
+    data: { distanceKm: 9.4 },
+  },
+  {
+    id: '6',
+    name: 'Bike ride',
+    date: addDays(sampleDay, -38),
+    time: '16:30',
+    durationMinutes: 25,
+    feeling: 3,
+    notes: 'A steady loop on the bike path.',
+    type: 'other',
+    data: {},
+  },
+  {
+    id: '7',
+    name: 'Upper-body strength',
+    date: addDays(sampleDay, -74),
+    time: '11:00',
+    durationMinutes: 50,
+    feeling: 4,
+    type: 'lifting',
+    data: {
+      exercises: [
+        {
+          name: 'Bench press',
+          sets: [
+            { reps: 8, weightKg: 25 },
+            { reps: 8, weightKg: 30 },
+            { reps: 6, weightKg: 35 },
+          ],
+        },
+      ],
+    },
   },
 ]
 
 function App() {
   const [activeView, setActiveView] = useState('home');
+  const [workoutType, setWorkoutType] = useState('all')
+  const [workoutPeriod, setWorkoutPeriod] = useState('all')
   // What the nav's round button does while the Log screen is open.
   const [mic, setMic] = useState(null)
   // The workout opened on its own screen, if any.
@@ -108,8 +173,23 @@ function App() {
       const saved = localStorage.getItem(STORAGE_KEY)
       if (saved === null) return sampleWorkouts
 
-      const parsed = JSON.parse(saved)
-      return Array.isArray(parsed) && parsed.every(workout => workout && isValidTime(workout.time)) ? parsed : sampleWorkouts
+      const entries = JSON.parse(saved)
+      if (!Array.isArray(entries) || !entries.every(workout => workout && isValidTime(workout.time))) {
+        return sampleWorkouts
+      }
+
+      // Good is the top rating on the new four-point scale.
+      const parsed = entries.map(workout => workout.feeling === 5 ? { ...workout, feeling: 4 } : workout)
+
+      // Add the new examples once for browsers that still have the older starter set.
+      const hasLegacySamples = parsed.some(workout =>
+        legacySampleDates.has(workout.id) && legacySampleDates.get(workout.id) === workout.date,
+      )
+      if (!hasLegacySamples || localStorage.getItem(SAMPLE_VERSION_KEY) === SAMPLE_VERSION) return parsed
+
+      const savedIds = new Set(parsed.map(workout => workout.id))
+      const newSamples = sampleWorkouts.filter(workout => !legacySampleDates.has(workout.id) && !savedIds.has(workout.id))
+      return [...parsed, ...newSamples]
     } catch {
       return sampleWorkouts
     }
@@ -126,6 +206,7 @@ function App() {
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(workouts))
+      localStorage.setItem(SAMPLE_VERSION_KEY, SAMPLE_VERSION)
     } catch {
       console.warn('Could not save workouts.')
     }
@@ -239,7 +320,15 @@ function App() {
           />
         )}
         {onTab && activeView === 'workouts' && (
-          <Workouts workouts={workouts} tools={tools} onOpen={openWorkout} />
+          <Workouts
+            workouts={workouts}
+            tools={tools}
+            onOpen={openWorkout}
+            filter={workoutType}
+            setFilter={setWorkoutType}
+            periodId={workoutPeriod}
+            setPeriodId={setWorkoutPeriod}
+          />
         )}
         {onTab && activeView === 'stats' && <Stats workouts={workouts} tools={tools} />}
         {/* The Log form stays in place, out of sight, while Settings is open over it,

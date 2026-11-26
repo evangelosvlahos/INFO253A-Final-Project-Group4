@@ -44,6 +44,15 @@ export function daysInMonth(value) {
   return new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
 }
 
+/** Sunday-first month grid, with empty cells before the first day. */
+export function monthCells(value) {
+  const first = startOfMonth(value)
+  return [
+    ...Array(fromISODate(first).getDay()).fill(null),
+    ...Array.from({ length: daysInMonth(first) }, (_, index) => addDays(first, index)),
+  ]
+}
+
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export const MONTHS_LONG = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -81,12 +90,6 @@ export function fmtDayShort(value) {
   if (count === 0) return 'Today'
   if (count > 0 && count < 7) return WEEKDAYS[fromISODate(value).getDay()]
   return fmtMonthDay(value)
-}
-
-/** "Today", "Yesterday", "3 days ago". */
-export function daysAgo(value) {
-  const count = daysBetween(value, today())
-  return count <= 0 ? 'Today' : count === 1 ? 'Yesterday' : `${count} days ago`
 }
 
 /** "48 min", "1h 15m" */

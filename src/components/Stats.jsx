@@ -11,7 +11,7 @@ function Stats({ workouts, tools }) {
   const [period, setPeriod] = useState('1M')
   const stats = useMemo(() => compute(workouts, period), [workouts, period])
 
-  if (workouts.length < 3) {
+  if (stats.completedCount < 3) {
     return (
       <main className="screen" id="stats">
         <header className="home-head">
@@ -21,16 +21,16 @@ function Stats({ workouts, tools }) {
         <EmptyState
           title="Not enough to show yet"
           body={
-            workouts.length === 0
+            stats.completedCount === 0
               ? 'Log three workouts and your numbers appear here.'
-              : `Log ${3 - workouts.length} more and your numbers appear here.`
+              : `Log ${3 - stats.completedCount} more and your numbers appear here.`
           }
         />
       </main>
     )
   }
 
-  const maxCount = Math.max(1, ...stats.weeks.map(week => week.count))
+  const maxCount = stats.weeks.reduce((max, week) => Math.max(max, week.count), 1)
   // Past about 13 bars the date labels collide, so only every other one is shown.
   const labelEvery = stats.weeks.length > 13 ? 2 : 1
 
@@ -55,7 +55,7 @@ function Stats({ workouts, tools }) {
           <h2 className="st-eyebrow">Consistency &amp; activity</h2>
           <div className="st-card">
             <h3 className="st-card-title">Workouts per week</h3>
-            <div className="st-bars" role="img" aria-label={`Workouts per week, last ${stats.weeks.length} weeks`}>
+            <div className="st-bars" role="img" tabIndex={0} aria-label={`Workouts per week, ${stats.count} total in the selected period`}>
               {stats.weeks.map((week, index) => (
                 <div className="st-bar" key={week.start}>
                   <span className="st-bar-n">{week.count}</span>
@@ -74,7 +74,7 @@ function Stats({ workouts, tools }) {
               <span className="st-tile-v">{stats.count}</span>
             </div>
             <div className="st-tile">
-              <span className="st-tile-k">Streak</span>
+              <span className="st-tile-k">Current streak</span>
               <span className="st-tile-v">
                 {stats.streakWeeks} {stats.streakWeeks === 1 ? 'week' : 'weeks'}
               </span>
@@ -138,29 +138,30 @@ function exercisesOf(workout) {
 function compute(all, period) {
   const now = today()
   const thisWeek = startOfWeek(now)
-  const oldest = all.reduce((earliest, workout) => (workout.date < earliest ? workout.date : earliest), now)
+  const completed = all.filter(workout => workout.date <= now)
+  const oldest = completed.reduce((earliest, workout) => (workout.date < earliest ? workout.date : earliest), now)
 
   const from = period === 'All' ? oldest : addDays(now, -PERIOD_DAYS[period] + 1)
-  const inPeriod = all.filter(workout => workout.date >= from)
+  const inPeriod = completed.filter(workout => workout.date >= from)
+  const firstWeek = startOfWeek(from)
+  const weekCount = daysBetween(firstWeek, thisWeek) / 7 + 1
+  const counts = new Map()
+  for (const workout of inPeriod) {
+    const week = startOfWeek(workout.date)
+    counts.set(week, (counts.get(week) ?? 0) + 1)
+  }
 
-  // Bars: 8 weeks for 1M, 13 for 3M, and the whole history (8 to 26 weeks) for All.
-  const weekCount =
-    period === '1M'
-      ? 8
-      : period === '3M'
-        ? 13
-        : Math.min(26, Math.max(8, Math.floor(daysBetween(startOfWeek(oldest), thisWeek) / 7) + 1))
   const weeks = Array.from({ length: weekCount }, (_, index) => {
-    const start = addDays(thisWeek, -7 * (weekCount - 1 - index))
-    const end = addDays(start, 6)
-    return { start, count: all.filter(workout => workout.date >= start && workout.date <= end).length }
+    const start = addDays(firstWeek, 7 * index)
+    return { start, count: counts.get(start) ?? 0 }
   })
 
   // Consecutive weeks with at least one workout, counting back from this week
   // (or from last week if nothing has been logged yet this week).
   let streakWeeks = 0
-  let cursor = all.some(workout => workout.date >= thisWeek) ? thisWeek : addDays(thisWeek, -7)
-  while (streakWeeks < 520 && all.some(workout => workout.date >= cursor && workout.date <= addDays(cursor, 6))) {
+  const activeWeeks = new Set(completed.map(workout => startOfWeek(workout.date)))
+  let cursor = activeWeeks.has(thisWeek) ? thisWeek : addDays(thisWeek, -7)
+  while (activeWeeks.has(cursor)) {
     streakWeeks++
     cursor = addDays(cursor, -7)
   }
@@ -188,7 +189,7 @@ function compute(all, period) {
   // A record: the period's best beats every earlier session of that exercise.
   const topSets = [...best.entries()]
     .map(([exercise, top]) => {
-      const earlier = all
+      const earlier = completed
         .filter(workout => workout.date < top.date)
         .flatMap(exercisesOf)
         .filter(item => item.name === exercise)
@@ -201,6 +202,7 @@ function compute(all, period) {
 
   return {
     weeks,
+    completedCount: completed.length,
     count: inPeriod.length,
     streakWeeks,
     averageMinutes,

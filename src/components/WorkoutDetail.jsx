@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { daysAgo, fmtDayTitle, fmtMonthDay, today } from '../utils/dates.jsx'
-import { DAY_END, formatWorkoutTime, nowMinutes, toClock, toMinutes } from '../utils/time.jsx'
-import { ALL_FEELS, FEEL_LABELS, describe, distanceOf, exercisesOf, fmtPace, points } from '../utils/workout.jsx'
+import { fmtMonthDay } from '../utils/dates.jsx'
+import { endDayLabel, formatEndTime, formatWorkoutTime, toClock, toMinutes } from '../utils/time.jsx'
+import { ALL_FEELS, describe, distanceOf, exercisesOf, fmtPace } from '../utils/workout.jsx'
 import {
-  CalendarIcon, ChevronLeft, ChevronRight, ClockIcon, DistanceIcon, FlameIcon, PaceIcon, RepsIcon, SetsIcon,
+  ChevronLeft, ChevronRight, ClockIcon, DistanceIcon, PaceIcon, RepsIcon, SetsIcon, WorkoutIcon,
 } from './Icons.jsx'
 import { FeelScore, WorkoutStats } from './WorkoutStats.jsx'
-import { ChoiceSheet, TimeSheet } from './TimeSheet.jsx'
-import NumInput, { decimal, digits, openPicker } from './NumInput.jsx'
+import { EndTimeSheet, TimeSheet } from './TimeSheet.jsx'
+import DateField from './DateField.jsx'
+import FeelingField from './FeelingField.jsx'
+import NumInput, { decimal, digits } from './NumInput.jsx'
 import './WorkoutDetail.css'
 
 /**
@@ -45,7 +47,10 @@ function WorkoutDetail({ workout, timeFormat = '12', onBack, onUpdate, onDelete 
       </div>
 
       <div className="detail-top rise">
-        <h1 className="detail-title">{workout.name}</h1>
+        <h1 className="detail-title workout-heading">
+          <WorkoutIcon workout={workout} />
+          <span>{workout.name}</span>
+        </h1>
         {/* "Nov 15, 6:12 PM" */}
         <p className="detail-when">{fmtMonthDay(workout.date)}, {formatWorkoutTime(workout.time, timeFormat)}</p>
       </div>
@@ -133,7 +138,9 @@ function EditWorkout({ workout, timeFormat, onCancel, onSave, onDelete }) {
   const allSets = draft.exercises.flatMap(exercise => exercise.sets)
   /** When it started and ended, in minutes from midnight. */
   const startMin = toMinutes(draft.time)
-  const endMin = Math.min(DAY_END, startMin + (duration > 0 ? duration : 0))
+  const hasDuration = Number.isFinite(duration) && duration > 0
+  const endMin = startMin + (hasDuration ? duration : 0)
+  const keepEnd = hasDuration && !endDayLabel(endMin)
 
   function setCell(exerciseIndex, setIndex, patch) {
     set({
@@ -149,7 +156,7 @@ function EditWorkout({ workout, timeFormat, onCancel, onSave, onDelete }) {
     const description = draft.description.trim()
     const patch = {
       name: draft.name.trim() || workout.name,
-      durationMinutes: duration > 0 ? Math.round(duration) : workout.durationMinutes,
+      durationMinutes: hasDuration ? duration : workout.durationMinutes,
       date: draft.date || workout.date,
       time: draft.time,
       feeling: draft.feeling,
@@ -181,7 +188,7 @@ function EditWorkout({ workout, timeFormat, onCancel, onSave, onDelete }) {
           <ChevronLeft />
         </button>
         <h1 className="edit-bar-title">Edit workout</h1>
-        <button type="button" className="edit-save" onClick={save}>
+        <button type="button" className="edit-save" disabled={!ALL_FEELS.includes(draft.feeling)} onClick={save}>
           Save
         </button>
       </div>
@@ -206,24 +213,9 @@ function EditWorkout({ workout, timeFormat, onCancel, onSave, onDelete }) {
 
       {/* What you can change about the session itself: one row each, value on the right. */}
       <div className="props">
-        {/* The day. The whole row opens the date picker. */}
-        <label className="prop">
-          <CalendarIcon className="prop-icon" aria-hidden="true" />
-          <span className="k">{fmtDayTitle(draft.date)}</span>
-          <span className="v">{daysAgo(draft.date)}</span>
-          <ChevronRight className="prop-chev" aria-hidden="true" />
-          <input
-            type="date"
-            value={draft.date}
-            max={today()}
-            onClick={openPicker}
-            onChange={event => event.target.value && set({ date: event.target.value })}
-            aria-label="Date"
-          />
-        </label>
+        <DateField value={draft.date} onChange={date => set({ date })} />
 
-        {/* The time frame: start and end each open their own time wheels.
-            Each is changed on its own: editing one never moves the other. */}
+        {/* The start and end each open their own time wheels. */}
         <div className="prop prop-split">
           <ClockIcon className="prop-icon" aria-hidden="true" />
           <span className="k prop-times">
@@ -243,10 +235,10 @@ function EditWorkout({ workout, timeFormat, onCancel, onSave, onDelete }) {
               className="prop-time"
               aria-haspopup="dialog"
               aria-expanded={picking === 'end'}
-              aria-label={`End time, ${fmtTime(toClock(endMin))}`}
+              aria-label={`End time, ${formatEndTime(endMin, timeFormat)}`}
               onClick={event => pick('end', event)}
             >
-              {fmtTime(toClock(endMin))}
+              {formatEndTime(endMin, timeFormat)}
             </button>
           </span>
           <label className="v">
@@ -255,14 +247,7 @@ function EditWorkout({ workout, timeFormat, onCancel, onSave, onDelete }) {
           <ChevronRight className="prop-chev" aria-hidden="true" />
         </div>
 
-        {/* How it felt: the word on the left, its points on the right. The row opens
-            the same wheels as the times, with just the points on it. */}
-        <button type="button" className="prop" aria-haspopup="dialog" aria-expanded={picking === 'feel'} onClick={event => pick('feel', event)}>
-          <FlameIcon className="prop-icon" aria-hidden="true" />
-          <span className="k">{FEEL_LABELS[draft.feeling]}</span>
-          <span className="v">{points(draft.feeling)}</span>
-          <ChevronRight className="prop-chev" aria-hidden="true" />
-        </button>
+        <FeelingField value={draft.feeling} onChange={feeling => set({ feeling })} />
 
         {/* The rest of the numbers. With a set table they're counted from it, so they
             read as plain values here: no accent, no chevron. */}
@@ -354,7 +339,7 @@ function EditWorkout({ workout, timeFormat, onCancel, onSave, onDelete }) {
         )}
       </div>
 
-      {/* The start. The end stays where it is, so a new start changes how long it ran. */}
+      {/* Keep a same-day end fixed. For overnight workouts, keep the duration instead. */}
       {picking === 'start' && (
         <TimeSheet
           title="Start time"
@@ -362,12 +347,16 @@ function EditWorkout({ workout, timeFormat, onCancel, onSave, onDelete }) {
           timeFormat={timeFormat}
           value={startMin}
           check={minutes =>
-            !(duration > 0) || minutes < endMin
+            !keepEnd || minutes < endMin
               ? { ok: true, text: '' }
-              : { ok: false, text: `Has to be before the ${fmtTime(toClock(endMin))} end` }
+              : { ok: false, text: `Has to be before the ${formatEndTime(endMin, timeFormat)} end` }
           }
           onDone={minutes => {
-            set(duration > 0 ? { time: toClock(minutes), duration: String(endMin - minutes) } : { time: toClock(minutes) })
+            set(
+              keepEnd && minutes !== startMin
+                ? { time: toClock(minutes), duration: String(duration + (startMin - minutes)) }
+                : { time: toClock(minutes) },
+            )
             setPicking(null)
           }}
           onClose={() => setPicking(null)}
@@ -376,38 +365,16 @@ function EditWorkout({ workout, timeFormat, onCancel, onSave, onDelete }) {
 
       {/* The end. The start stays where it is. */}
       {picking === 'end' && (
-        <TimeSheet
-          title="End time"
+        <EndTimeSheet
           anchor={anchor}
           timeFormat={timeFormat}
-          value={endMin}
-          check={minutes =>
-            minutes > startMin
-              ? { ok: true, text: '' }
-              : { ok: false, text: `Has to be after the ${fmtTime(toClock(startMin))} start` }
-          }
-          onDone={minutes => {
-            set({ duration: String(minutes - startMin) })
-            setPicking(null)
-          }}
+          start={startMin}
+          end={endMin}
+          onDone={minutes => set({ duration: String(minutes) })}
           onClose={() => setPicking(null)}
         />
       )}
 
-      {picking === 'feel' && (
-        <ChoiceSheet
-          title="How it felt"
-          anchor={anchor}
-          items={ALL_FEELS.map(points)}
-          index={ALL_FEELS.indexOf(draft.feeling)}
-          note={index => FEEL_LABELS[ALL_FEELS[index]]}
-          onDone={index => {
-            set({ feeling: ALL_FEELS[index] })
-            setPicking(null)
-          }}
-          onClose={() => setPicking(null)}
-        />
-      )}
     </section>
   )
 }

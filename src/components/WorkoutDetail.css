@@ -286,17 +286,6 @@
   color: var(--ink-3);
 }
 
-/* When and How it felt read as plain text; the native picker sits invisibly over the row. */
-.prop > input,
-.prop > select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
 .prop:focus-within .v {
   text-decoration: underline;
   text-underline-offset: 4px;

@@ -32,8 +32,10 @@ button. Dark is the default.
 ## Workout data
 
 The workout schema and state are in [src/App.jsx](src/App.jsx).
-Workouts load from localStorage and save whenever state changes. The three
-samples are used when no saved data exists or saved data cannot be loaded.
+Workouts load from localStorage and save whenever state changes. Seven sample
+workouts dated relative to today are used when no saved data exists or saved
+data cannot be loaded. Browsers with the older starter set receive the new
+examples once, with existing entries kept.
 
 Workout types are `running`, `lifting`, `yoga`, `walking` and `other`. Running
 stores a distance, walking may store one, lifting stores exercises with their
@@ -61,13 +63,24 @@ only.
 
 1. Open **Settings** and enter your own Gemini API key. It stays in React state
    until reload; it is never saved in localStorage or included in the source.
-2. Open **Log workout** and tap **Speak**. Describe the workout (up to
-   2 minutes), then tap **Done**.
-3. Choose **Fill form from recording** to send the audio to Google Gemini, or
-   **Discard** to drop it. Review the populated fields, complete what is still
-   needed, then save.
+2. Open **Log workout** and hold **Speak** while you describe the workout.
+   Release to finish (up to 2 minutes). With a keyboard, focus Speak and hold
+   Space or Enter. If you release while the browser is asking for permission,
+   hold Speak again after granting access.
+3. Use **Play recording** to listen locally. Drag across the waveform or use
+   the arrow keys to jump to another point. Choose **Fill form from recording**
+   to send the audio to Google Gemini, or **Discard** to drop it. Review the
+   populated fields, complete what is still needed, then save.
 
-The app uses native `MediaRecorder` and `fetch`, with no extra library.
+The listening indicator and playback control use
+[Fluid Orb](https://rareui.com/components/fluidorb) and
+[Voice Note](https://rareui.com/components/voicenote), adapted to JSX and CSS.
+Voice Note uses [Motion](https://motion.dev/) for its animations.
+Credit to [Rare UI](https://rareui.com) and Swami Malode. The
+[included license](src/components/RareUI.LICENSE.txt) is MIT with the Commons
+Clause and an attribution requirement.
+
+The app uses native `MediaRecorder` for capture and `fetch` for Gemini requests.
 Microphone recording requires HTTPS or localhost and permission. Audio stays in
 memory only and is never saved. Requests use
 [`gemini-3.5-flash-lite`](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)
@@ -85,9 +98,8 @@ backend proxy, as described in [Google's key guidance](https://aistudio.google.c
 For local development only, you can copy [.env.example](.env.example) to
 `.env.local` and put your own key in `VITE_GEMINI_API_KEY`, so you do not have
 to retype it after each reload. A key typed in Settings is used first.
-`.env.local` is ignored by git. Vite bundles `VITE_` variables into the built
-JavaScript, so never build or deploy with a real key there, and never use a
-shared key.
+`.env.local` is ignored by git. This fallback is available only on the dev
+server. In a production build, users enter their own key in Settings.
 
 ## Code layout
 

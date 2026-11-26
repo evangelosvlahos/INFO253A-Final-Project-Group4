@@ -12,13 +12,14 @@ const MAX_MS = 120_000
  */
 export function useRecorder({ onAudio, onError }) {
   const [status, setStatus] = useState('idle')
-  const session = useRef({ active: true, stream: null, recorder: null, timer: undefined })
+  const session = useRef({ active: true, attempt: null, stream: null, recorder: null, timer: undefined })
   // The latest callbacks, so a recording started earlier still reports to the current screen.
   const handlers = useRef({ onAudio, onError })
   handlers.current = { onAudio, onError }
 
   const release = useCallback(() => {
     const current = session.current
+    current.attempt = null
     clearTimeout(current.timer)
     current.stream?.getTracks().forEach(track => track.stop())
     current.stream = null
@@ -34,22 +35,37 @@ export function useRecorder({ onAudio, onError }) {
     const recorder = session.current.recorder
     if (recorder) {
       recorder.onstop = null
+      recorder.onerror = null
       if (recorder.state !== 'inactive') recorder.stop()
     }
     release()
     if (session.current.active) setStatus('idle')
   }, [release])
 
+  // Releasing the button before permission arrives invalidates that attempt.
+  const finish = useCallback(() => {
+    const current = session.current
+    if (!current.attempt) return
+    if (!current.recorder) {
+      cancel()
+      return false
+    }
+    stop()
+  }, [cancel, stop])
+
   const start = useCallback(async () => {
+    const current = session.current
+    if (!current.active || current.attempt) return
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       handlers.current.onError('This browser can’t record. Fill the form in by hand instead.')
       return
     }
+    const attempt = Symbol()
+    current.attempt = attempt
     setStatus('requesting')
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const current = session.current
-      if (!current.active) {
+      if (current.attempt !== attempt) {
         stream.getTracks().forEach(track => track.stop())
         return
       }
@@ -62,18 +78,18 @@ export function useRecorder({ onAudio, onError }) {
         if (event.data.size) chunks.push(event.data)
       }
       recorder.onstop = () => {
+        if (current.attempt !== attempt) return
         release()
-        if (!session.current.active) return
         setStatus('idle')
         const audio = new Blob(chunks, { type: recorder.mimeType })
         if (!audio.size || audio.size > MAX_AUDIO_BYTES) handlers.current.onError('The recording is empty or too long. Try a shorter one.')
         else handlers.current.onAudio(audio)
       }
       recorder.onerror = () => {
+        if (current.attempt !== attempt) return
         recorder.onstop = null
         if (recorder.state !== 'inactive') recorder.stop()
         release()
-        if (!session.current.active) return
         setStatus('idle')
         handlers.current.onError('Recording failed. Try again, or fill the form in by hand.')
       }
@@ -81,8 +97,8 @@ export function useRecorder({ onAudio, onError }) {
       setStatus('recording')
       current.timer = setTimeout(stop, MAX_MS)
     } catch (cause) {
+      if (current.attempt !== attempt) return
       release()
-      if (!session.current.active) return
       setStatus('idle')
       handlers.current.onError(
         cause instanceof DOMException && cause.name === 'NotAllowedError'
@@ -98,15 +114,9 @@ export function useRecorder({ onAudio, onError }) {
     current.active = true
     return () => {
       current.active = false
-      const recorder = current.recorder
-      if (recorder) {
-        recorder.onstop = null
-        if (recorder.state !== 'inactive') recorder.stop()
-      }
-      clearTimeout(current.timer)
-      current.stream?.getTracks().forEach(track => track.stop())
+      cancel()
     }
-  }, [])
+  }, [cancel])
 
-  return { status, start, stop, cancel }
+  return { status, start, finish, cancel }
 }

@@ -44,7 +44,7 @@ export const KeyIcon = wrap(KeyRound)
 /* ---------- workout types ---------- */
 
 /* Filled activity figures in the Apple Fitness style, from Icons8 (iOS Glyph set).
-   They're drawn as a mask, so each one takes the text colour of wherever it sits. */
+   They're drawn as a mask so the workout's feeling can color the figure. */
 
 const TYPE_GLYPHS = {
   running: runUrl,
@@ -66,5 +66,5 @@ function glyphFor(workout) {
 /** Activity figure for a workout: by type, and for lifting by the lift itself. */
 export function WorkoutIcon({ workout }) {
   const mask = `url(${glyphFor(workout)})`
-  return <span className="glyph" aria-hidden="true" style={{ maskImage: mask, WebkitMaskImage: mask }} />
+  return <span className="glyph" data-feeling={workout.feeling} aria-hidden="true" style={{ maskImage: mask, WebkitMaskImage: mask }} />
 }

@@ -16,17 +16,27 @@ export function WorkoutStats({ workout }) {
 }
 
 /**
- * How it felt: overlapping flames with the feeling in words beside them.
- * At a glance the word says more than the 1–5 score: "Felt good", not "4".
+ * The feeling label with overlapping flames, or a dot in compact rows.
  */
-export function FeelScore({ workout }) {
-  const felt = FEEL_LABELS[workout.feeling].toLowerCase()
+export function FeelScore({ workout, compact = false }) {
+  const label = FEEL_LABELS[workout.feeling]
+  if (!label) return null
+  const felt = label.toLowerCase()
   return (
-    <span className="feel-score" role="img" aria-label={`Felt ${felt}, ${workout.feeling} of 5`}>
-      <span className="flames" aria-hidden="true">
-        <Flame className="back" strokeWidth={2} />
-        <Flame className="front" strokeWidth={2} />
-      </span>
+    <span
+      className={compact ? 'feel-score is-compact' : 'feel-score'}
+      data-feeling={workout.feeling}
+      role="img"
+      aria-label={`Felt ${felt}`}
+    >
+      {compact ? (
+        <span className="feel-dot" aria-hidden="true" />
+      ) : (
+        <span className="flames" aria-hidden="true">
+          <Flame className="back" strokeWidth={2} />
+          <Flame className="front" strokeWidth={2} />
+        </span>
+      )}
       <span className="n" aria-hidden="true">Felt {felt}</span>
     </span>
   )

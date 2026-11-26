@@ -16,7 +16,7 @@ export function formatShortTime(value, timeFormat = '12') {
 
 /* Minutes from midnight, for doing sums on times. */
 
-export const DAY_END = 23 * 60 + 59
+export const MINUTES_PER_DAY = 24 * 60
 
 export function toMinutes(value) {
   return Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5))
@@ -32,9 +32,16 @@ export function nowMinutes() {
   return now.getHours() * 60 + now.getMinutes()
 }
 
-/** A time some minutes later (or earlier), kept inside the same day. */
-export function addMinutes(value, count) {
-  const [hour, minute] = value.split(':').map(Number)
-  const total = Math.max(0, Math.min(23 * 60 + 59, hour * 60 + minute + count))
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+/** The day of the displayed end time relative to the workout's start date. */
+export function endDayLabel(endMinutes) {
+  const days = Math.floor(Math.round(endMinutes) / MINUTES_PER_DAY)
+  if (days === 0) return ''
+  return days === 1 ? 'next day' : `${days} days later`
+}
+
+export function formatEndTime(endMinutes, timeFormat, short = false) {
+  const format = short ? formatShortTime : formatWorkoutTime
+  const clock = format(toClock(Math.round(endMinutes) % MINUTES_PER_DAY), timeFormat)
+  const day = endDayLabel(endMinutes)
+  return day ? `${clock} ${day}` : clock
 }

@@ -130,6 +130,26 @@
   justify-content: space-between;
 }
 
+.vc-listening {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.voice-orb {
+  display: block;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 25%, #e4f1ff, #1a73f2 72%);
+}
+
+.voice-orb canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .vc-rerecord {
   display: flex;
   align-items: center;

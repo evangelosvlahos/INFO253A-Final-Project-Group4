@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CheckIcon, CloseIcon } from './Icons.jsx'
+import { endDayLabel, formatWorkoutTime, MINUTES_PER_DAY, toClock } from '../utils/time.jsx'
 import './TimeSheet.css'
 
 /** Height of one row on a wheel, in px. Five rows show at a time. Keep in step with the CSS. */
@@ -34,6 +35,32 @@ export function TimeSheet({ title, anchor, value, timeFormat = '12', check, onDo
       <Wheel label="Minute" items={MINUTES} index={minute} onChange={setMinute} />
       {!is24 && <Wheel label="AM or PM" items={PERIODS} index={period} onChange={setPeriod} />}
     </WheelSheet>
+  )
+}
+
+/** Edit the end clock on the day it already falls on. Duration can change the day. */
+export function EndTimeSheet({ start, end, anchor, timeFormat, onDone, onClose }) {
+  const roundedEnd = Math.round(end)
+  const clock = roundedEnd % MINUTES_PER_DAY
+  const dayStart = roundedEnd - clock
+  const day = endDayLabel(end)
+  return (
+    <TimeSheet
+      title={day ? `End time (${day})` : 'End time'}
+      anchor={anchor}
+      timeFormat={timeFormat}
+      value={clock}
+      check={minutes =>
+        minutes === clock || dayStart + minutes > start
+          ? { ok: true, text: '' }
+          : { ok: false, text: `Has to be after the ${formatWorkoutTime(toClock(start), timeFormat)} start` }
+      }
+      onDone={minutes => {
+        if (minutes !== clock) onDone(dayStart + minutes - start)
+        onClose()
+      }}
+      onClose={onClose}
+    />
   )
 }
 

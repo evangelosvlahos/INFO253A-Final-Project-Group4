@@ -1,0 +1,25 @@
+.field-dialog {
+  width: min(360px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.field-dialog::backdrop {
+  background: rgb(0 0 0 / 0.62);
+}
+
+.field-dialog-content {
+  padding: 16px;
+}
+
+.field-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}

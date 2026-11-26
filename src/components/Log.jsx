@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { extractWorkout } from '../services/gemini.jsx'
 import { useRecorder } from '../utils/useRecorder.jsx'
-import { ALL_FEELS, FEEL_LABELS, fmtPace, points, shortDescription } from '../utils/workout.jsx'
-import { daysAgo, fmtDayTitle, today } from '../utils/dates.jsx'
-import { DAY_END, formatWorkoutTime, nowMinutes, toClock, toMinutes } from '../utils/time.jsx'
-import { ChoiceSheet, TimeSheet } from './TimeSheet.jsx'
-import NumInput, { decimal, digits, openPicker } from './NumInput.jsx'
+import { fmtPace, shortDescription } from '../utils/workout.jsx'
+import { today } from '../utils/dates.jsx'
+import { endDayLabel, formatEndTime, formatWorkoutTime, nowMinutes, toClock, toMinutes } from '../utils/time.jsx'
+import { EndTimeSheet, TimeSheet } from './TimeSheet.jsx'
+import NumInput, { decimal, digits } from './NumInput.jsx'
+import DateField from './DateField.jsx'
+import FeelingField from './FeelingField.jsx'
+import FluidOrb from './FluidOrb.jsx'
+import RecordingPlayback from './RecordingPlayback.jsx'
 import {
-  CalendarIcon, CheckIcon, ChevronLeft, ChevronRight, ClockIcon, DistanceIcon, FlameIcon, PaceIcon, PlusIcon, RepsIcon, SetsIcon,
+  CheckIcon, ChevronLeft, ChevronRight, ClockIcon, DistanceIcon, PaceIcon, PlusIcon, RepsIcon, SetsIcon,
 } from './Icons.jsx'
 import './WorkoutDetail.css'
 import './Log.css'
@@ -27,13 +31,12 @@ const KINDS = [
   { id: 'other', label: 'Other' },
 ]
 
-/* Numbers are held as text while typing, so a field can be emptied and retyped.
-   The type starts out unchosen: picking it is what opens up the rest of the form. */
+/* Numbers are held as text while typing, so a field can be emptied and retyped. */
 const blankExercise = () => ({ name: '', sets: [{ kg: '', reps: '' }] })
 const blankForm = () => ({
   name: '',
   description: '',
-  type: '',
+  type: 'other',
   date: today(),
   time: '',
   duration: '',
@@ -87,7 +90,8 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
   const allSets = form.exercises.flatMap(exercise => exercise.sets)
   const startMin = form.time ? toMinutes(form.time) : null
   /** When it ended, in minutes from midnight; null until there's a start and a length. */
-  const endMin = startMin !== null && duration > 0 ? Math.min(DAY_END, startMin + duration) : null
+  const endMin = startMin !== null && Number.isFinite(duration) && duration > 0 ? startMin + duration : null
+  const keepEnd = endMin !== null && !endDayLabel(endMin)
 
   function setExercise(exerciseIndex, patch) {
     set({ exercises: form.exercises.map((exercise, index) => (index === exerciseIndex ? { ...exercise, ...patch } : exercise)) })
@@ -102,13 +106,18 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
   /** Start recording. Without a key there's nowhere to send it, so say so instead. */
   function beginListening() {
     setVoice(null)
-    setClip(null)
     setPicking(null)
     if (!apiKey.trim()) {
       setVoice({ ok: false, needsKey: true, text: NEEDS_KEY })
       return
     }
     recorder.start()
+  }
+
+  function finishListening() {
+    if (recorder.finish() === false) {
+      setVoice({ text: 'Once microphone access is allowed, hold Speak again.' })
+    }
   }
 
   /** Send the recording to Gemini and fill in what it heard. Anything it missed is left as it was. */
@@ -128,7 +137,7 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
         type: draft.type,
         date: draft.date ?? previous.date,
         time: draft.time ?? previous.time,
-        duration: draft.durationMinutes !== null ? String(Math.round(draft.durationMinutes)) : previous.duration,
+        duration: draft.durationMinutes !== null ? String(draft.durationMinutes) : previous.duration,
         distance: draft.data.distanceKm != null ? String(draft.data.distanceKm) : previous.distance,
         feeling: draft.feeling ?? previous.feeling,
         description: draft.notes ? shortDescription(draft.notes) : previous.description,
@@ -182,7 +191,7 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
     if (!form.name.trim()) return 'a workout name'
     if (!form.type) return 'a type'
     if (!form.time) return 'a start time'
-    if (!(duration > 0)) return 'a duration'
+    if (!Number.isFinite(duration) || duration <= 0) return 'a duration'
     if (!form.feeling) return 'how it felt'
     if (isRun && !(distance > 0)) return 'a distance'
     if (isLift) {
@@ -202,7 +211,7 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
       name: form.name.trim(),
       date: form.date,
       time: form.time,
-      durationMinutes: Math.max(1, Math.round(duration)),
+      durationMinutes: duration,
       feeling: form.feeling,
       ...(notes ? { notes } : {}),
       type: form.type,
@@ -238,17 +247,13 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
     setPhase('form')
   }
 
-  // Hand the nav's round button a role that matches what voice is doing:
-  // a mic to start, a tick to finish, and nothing to press while Gemini works.
+  // Keep the nav control active during the hold, including the permission wait.
   useEffect(() => {
-    let control
-    if (recording) control = { mode: 'listening', onPress: recorder.stop }
-    else if (phase === 'saved' || busy) control = { mode: 'disabled', onPress: () => {} }
-    else control = { mode: 'idle', onPress: beginListening }
-    registerMic(control)
+    const mode = phase === 'saved' || filling ? 'disabled' : recording ? 'listening' : recorder.status
+    registerMic({ mode, onStart: beginListening, onFinish: finishListening, onCancel: recorder.cancel })
     return () => registerMic(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, recording, busy, apiKey])
+  }, [phase, filling, recorder.status, apiKey])
 
   // ---------- render ----------
 
@@ -282,7 +287,7 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
       {/* Voice, above the form it fills in. A blank form opens with the invitation to speak;
           after that the card shows what voice is doing, or what went wrong. The form stays where it is. */}
       {(busy || clip || voice || !dirty) && (
-        <div className="vc-said rise" role={voice && !voice.needsKey ? 'alert' : 'status'}>
+        <div className="vc-said rise">
           <div className="vc-said-top">
             <span className="vc-label">
               {recording ? 'Listening' : busy ? 'One moment' : clip ? 'Recording ready' : voice && !voice.needsKey ? 'Voice' : 'Log by voice'}
@@ -299,29 +304,35 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
               )
             )}
           </div>
-          <p className="vc-quote">
-            {recorder.status === 'requesting'
-              ? 'Waiting for the microphone…'
-              : recording
-                ? 'Say what you did, then tap Done.'
-                : filling
-                  ? 'Filling in the form…'
-                  : voice?.needsKey
-                    ? linkSettings(voice.text, onOpenSettings)
-                    : voice
-                      ? voice.text
-                      : clip
-                        ? 'Your recording goes to Google Gemini to fill in the form.'
-                        : apiKey.trim()
-                          ? 'Tap Speak and say what you did, like “30 minute run, 5 k, felt good”. Or fill in the form below.'
-                          : linkSettings(NEEDS_KEY, onOpenSettings)}
-          </p>
+          <div className="vc-listening">
+            {recording && <FluidOrb size={44} color="#1a73f2" />}
+            <p className="vc-quote" role={voice?.ok === false && !voice.needsKey ? 'alert' : 'status'}>
+              {recorder.status === 'requesting'
+                ? 'Waiting for the microphone…'
+                : recording
+                  ? 'Say what you did. Release Speak to finish.'
+                  : filling
+                    ? 'Filling in the form…'
+                    : voice?.needsKey
+                      ? linkSettings(voice.text, onOpenSettings)
+                      : voice
+                        ? voice.text
+                        : clip
+                          ? 'Choose Fill form from recording to send it to Google Gemini.'
+                          : apiKey.trim()
+                            ? 'Hold Speak and describe your workout, then release to finish. You can also fill in the form below.'
+                            : linkSettings(NEEDS_KEY, onOpenSettings)}
+            </p>
+          </div>
           {clip && !busy && (
-            <div className="vc-actions">
-              <button type="button" className="vc-save" onClick={() => fillFrom(clip)}>
-                Fill form from recording
-              </button>
-            </div>
+            <>
+              <RecordingPlayback clip={clip} />
+              <div className="vc-actions">
+                <button type="button" className="vc-save" onClick={() => fillFrom(clip)}>
+                  Fill form from recording
+                </button>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -354,24 +365,10 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
           ))}
         </div>
 
-        {/* Everything else waits for the type, then shows only the rows that type needs. */}
+        {/* The common fields are followed by any fields this type needs. */}
         {form.type && (
           <div className="props rise">
-            {/* The day. The whole row opens the date picker. */}
-            <label className="prop">
-              <CalendarIcon className="prop-icon" aria-hidden="true" />
-              <span className="k">{fmtDayTitle(form.date)}</span>
-              <span className="v">{daysAgo(form.date)}</span>
-              <ChevronRight className="prop-chev" aria-hidden="true" />
-              <input
-                type="date"
-                value={form.date}
-                max={today()}
-                onClick={openPicker}
-                onChange={event => event.target.value && set({ date: event.target.value })}
-                aria-label="Date"
-              />
-            </label>
+            <DateField value={form.date} onChange={date => set({ date })} />
 
             {/* The time frame: start and end each open their own wheels, and the length
                 can be typed on the right. Each is changed on its own. */}
@@ -396,10 +393,10 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
                       className="prop-time"
                       aria-haspopup="dialog"
                       aria-expanded={picking === 'end'}
-                      aria-label={`End time, ${fmtTime(toClock(endMin))}`}
+                      aria-label={`End time, ${formatEndTime(endMin, timeFormat)}`}
                       onClick={event => pick('end', event)}
                     >
-                      {fmtTime(toClock(endMin))}
+                      {formatEndTime(endMin, timeFormat)}
                     </button>
                   </>
                 )}
@@ -410,13 +407,7 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
               <ChevronRight className="prop-chev" aria-hidden="true" />
             </div>
 
-            {/* How it felt: the word on the left once chosen, its points on the right. */}
-            <button type="button" className="prop" aria-haspopup="dialog" aria-expanded={picking === 'feel'} onClick={event => pick('feel', event)}>
-              <FlameIcon className="prop-icon" aria-hidden="true" />
-              <span className={`k ${form.feeling ? '' : 'is-empty'}`}>{form.feeling ? FEEL_LABELS[form.feeling] : 'How it felt'}</span>
-              <span className="v">{form.feeling ? points(form.feeling) : ''}</span>
-              <ChevronRight className="prop-chev" aria-hidden="true" />
-            </button>
+            <FeelingField value={form.feeling} onChange={feeling => set({ feeling })} />
 
             {hasDistance && (
               <>
@@ -550,7 +541,7 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
         </div>
       )}
 
-      {/* The start. Once there's an end it stays put, so a new start changes the length. */}
+      {/* Keep a same-day end fixed. For overnight workouts, keep the duration instead. */}
       {picking === 'start' && (
         <TimeSheet
           title="Start time"
@@ -558,14 +549,14 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
           timeFormat={timeFormat}
           value={startMin ?? Math.max(0, nowMinutes() - (duration > 0 ? Math.round(duration) : 0))}
           check={minutes =>
-            startMin === null || endMin === null || minutes < endMin
+            !keepEnd || minutes < endMin
               ? { ok: true, text: '' }
-              : { ok: false, text: `Has to be before the ${fmtTime(toClock(endMin))} end` }
+              : { ok: false, text: `Has to be before the ${formatEndTime(endMin, timeFormat)} end` }
           }
           onDone={minutes => {
             set(
-              startMin !== null && endMin !== null
-                ? { time: toClock(minutes), duration: String(endMin - minutes) }
+              keepEnd && minutes !== startMin
+                ? { time: toClock(minutes), duration: String(duration + (startMin - minutes)) }
                 : { time: toClock(minutes) },
             )
             setPicking(null)
@@ -576,38 +567,16 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
 
       {/* The end. The start stays where it is. */}
       {picking === 'end' && startMin !== null && endMin !== null && (
-        <TimeSheet
-          title="End time"
+        <EndTimeSheet
           anchor={anchor}
           timeFormat={timeFormat}
-          value={endMin}
-          check={minutes =>
-            minutes > startMin
-              ? { ok: true, text: '' }
-              : { ok: false, text: `Has to be after the ${fmtTime(toClock(startMin))} start` }
-          }
-          onDone={minutes => {
-            set({ duration: String(minutes - startMin) })
-            setPicking(null)
-          }}
+          start={startMin}
+          end={endMin}
+          onDone={minutes => set({ duration: String(minutes) })}
           onClose={() => setPicking(null)}
         />
       )}
 
-      {picking === 'feel' && (
-        <ChoiceSheet
-          title="How it felt"
-          anchor={anchor}
-          items={ALL_FEELS.map(points)}
-          index={ALL_FEELS.indexOf(form.feeling ?? 3)}
-          note={index => FEEL_LABELS[ALL_FEELS[index]]}
-          onDone={index => {
-            set({ feeling: ALL_FEELS[index] })
-            setPicking(null)
-          }}
-          onClose={() => setPicking(null)}
-        />
-      )}
     </section>
   )
 }

@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   MONTHS_LONG, WEEKDAYS, addDays, daysInMonth, fmtMinutes, fromISODate, startOfMonth, startOfWeek, today,
 } from '../utils/dates.jsx'
 import { CalendarIcon, ChevronRight, WorkoutIcon } from './Icons.jsx'
 import { ChoiceSheet } from './TimeSheet.jsx'
 import EmptyState from './EmptyState.jsx'
+import { FeelScore } from './WorkoutStats.jsx'
 import './WorkoutDetail.css'
 import './Workouts.css'
 
@@ -18,9 +19,7 @@ const FILTERS = [
 ]
 
 /** Every workout, newest first, grouped by month. Narrowed by type, and by a week or a month. */
-function Workouts({ workouts, tools, onOpen }) {
-  const [filter, setFilter] = useState('all')
-  const [periodId, setPeriodId] = useState('all')
+function Workouts({ workouts, tools, onOpen, filter, setFilter, periodId, setPeriodId }) {
   /** The row the wheel belongs to while it's open, so it can sit just under it. */
   const [anchor, setAnchor] = useState(null)
   const filterDef = FILTERS.find(option => option.id === filter)
@@ -28,6 +27,9 @@ function Workouts({ workouts, tools, onOpen }) {
   const periods = useMemo(() => periodsOf(workouts), [workouts])
   // A chosen month drops off the wheel when its last workout is deleted; fall back to everything.
   const period = periods.find(option => option.id === periodId) ?? periods[0]
+  useEffect(() => {
+    if (periodId !== period.id) setPeriodId(period.id)
+  }, [periodId, period.id, setPeriodId])
 
   const ofType = useMemo(
     () => (filter === 'all' ? workouts : workouts.filter(workout => workout.type === filter)),
@@ -94,8 +96,9 @@ function Workouts({ workouts, tools, onOpen }) {
                       </span>
                       <span className="earlier-text">
                         <span className="name">{workout.name}</span>
-                        <span className="sub">
-                          {WEEKDAYS[date.getDay()]} {date.getDate()}
+                        <span className="sub workout-meta">
+                          <span>{WEEKDAYS[date.getDay()]} {date.getDate()}</span>
+                          <FeelScore workout={workout} compact />
                         </span>
                       </span>
                       <span className="wk-dur">{fmtMinutes(workout.durationMinutes)}</span>

@@ -1,0 +1,26 @@
+.prop-icon.feeling-icon {
+  color: var(--feeling-color, var(--ink-2));
+}
+
+.feeling-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  text-align: left;
+}
+
+.feeling-option:hover,
+.feeling-option[aria-pressed="true"] {
+  background: var(--paper-3);
+}
+
+.feeling-check {
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  color: var(--accent);
+}

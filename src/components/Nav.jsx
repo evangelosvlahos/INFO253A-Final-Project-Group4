@@ -1,4 +1,5 @@
-import { ChartIcon, CheckIcon, DumbbellIcon, HomeIcon, MicIcon, PlusIcon } from './Icons.jsx'
+import { useEffect, useRef } from 'react'
+import { ChartIcon, DumbbellIcon, HomeIcon, MicIcon, PlusIcon } from './Icons.jsx'
 import './Nav.css'
 
 const ITEMS = [
@@ -7,14 +8,36 @@ const ITEMS = [
   { id: 'stats', label: 'Stats', Icon: ChartIcon },
 ]
 
-/**
- * A floating pill of tabs, and the round button on its own beside it.
- * `mic` is present only while the Log screen is open: { mode, onPress },
- * where mode is 'idle', 'listening' or 'disabled'.
- */
+const isSpeakKey = key => key === ' ' || key === 'Enter'
+
 function Nav({ tab, onChange, mic }) {
-  const onLog = tab === 'log' && mic
-  const mode = onLog ? mic.mode : 'idle'
+  const onLog = tab === 'log'
+  const mode = onLog ? mic?.mode : undefined
+  const hold = useRef(null)
+  const canStart = onLog && mode === 'idle'
+  const active = mode === 'requesting' || mode === 'listening'
+
+  useEffect(() => {
+    if (!onLog) hold.current = null
+  }, [onLog])
+
+  useEffect(() => {
+    if (!onLog || !mic) return
+    const cancelOnBlur = () => {
+      if (hold.current === null && !active) return
+      hold.current = null
+      mic.onCancel()
+    }
+    window.addEventListener('blur', cancelOnBlur)
+    return () => window.removeEventListener('blur', cancelOnBlur)
+  }, [onLog, mic, active])
+
+  function endHold(cancel = false) {
+    if (hold.current === null) return
+    hold.current = null
+    if (cancel) mic?.onCancel()
+    else mic?.onFinish()
+  }
 
   return (
     <nav className="nav" aria-label="Primary">
@@ -34,16 +57,57 @@ function Nav({ tab, onChange, mic }) {
       </div>
       <button
         type="button"
-        className={`nav-log ${tab === 'log' ? 'has-label' : ''} ${mode === 'listening' ? 'is-listening' : ''} ${mode === 'disabled' ? 'is-disabled' : ''}`}
-        aria-label={mode === 'listening' ? 'Done listening' : tab === 'log' ? 'Start listening' : 'Log a workout'}
-        aria-current={tab === 'log' ? 'page' : undefined}
-        disabled={mode === 'disabled'}
-        onClick={() => (onLog ? mic.onPress() : onChange('log'))}
+        className={`nav-log ${onLog ? 'has-label' : ''} ${active ? 'is-listening' : ''} ${onLog && mode === 'disabled' ? 'is-disabled' : ''}`}
+        aria-label={onLog ? 'Hold to speak, release to finish' : 'Log a workout'}
+        disabled={onLog && mode === 'disabled'}
+        onPointerDown={event => {
+          if (!canStart || hold.current !== null || event.button !== 0 || !event.isPrimary) return
+          event.currentTarget.setPointerCapture(event.pointerId)
+          hold.current = event.pointerId
+          mic.onStart()
+        }}
+        onPointerUp={event => {
+          if (hold.current === event.pointerId) endHold()
+        }}
+        onPointerCancel={event => {
+          if (hold.current === event.pointerId) endHold(true)
+        }}
+        onLostPointerCapture={event => {
+          if (hold.current === event.pointerId) endHold(true)
+        }}
+        onContextMenu={event => { if (onLog) event.preventDefault() }}
+        onKeyDown={event => {
+          if (!onLog) return
+          if (event.key === 'Escape' && active) {
+            if (hold.current !== null) endHold(true)
+            else mic.onCancel()
+          }
+          if (!isSpeakKey(event.key)) return
+          event.preventDefault()
+          if (!event.repeat && canStart && hold.current === null) {
+            hold.current = event.key
+            mic.onStart()
+          }
+        }}
+        onKeyUp={event => {
+          if (!onLog || !isSpeakKey(event.key)) return
+          event.preventDefault()
+          if (hold.current === event.key) endHold()
+        }}
+        onBlur={() => {
+          if (typeof hold.current === 'string') endHold(true)
+        }}
+        onClick={event => {
+          if (!onLog) onChange('log')
+          // Assistive technology can activate without pointer or key events.
+          else if (event.detail === 0 && hold.current === null) {
+            if (active) mic.onFinish()
+            else if (canStart) mic.onStart()
+          }
+        }}
       >
-        {/* A plus everywhere; on the Log form it turns into the mic that fills the form in. */}
-        {tab !== 'log' ? <PlusIcon /> : mode === 'listening' ? <CheckIcon /> : <MicIcon />}
-        {/* On the Log form the button says what it does: speak, then done. */}
-        {tab === 'log' && <span className="nav-log-label" aria-hidden="true">{mode === 'listening' ? 'Done' : 'Speak'}</span>}
+        {onLog ? <MicIcon /> : <PlusIcon />}
+        {onLog && <span className="nav-log-label" aria-hidden="true">{active ? 'Release' : 'Speak'}</span>}
       </button>
     </nav>
   )

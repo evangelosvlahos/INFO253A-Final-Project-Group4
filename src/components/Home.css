@@ -54,6 +54,12 @@
   height: 16px;
 }
 
+@media (max-width: 359px) {
+  .home .home-title {
+    white-space: normal;
+  }
+}
+
 /* --- the day's single workout --- */
 
 .day-card {
@@ -154,13 +160,25 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* How it felt: two overlapping flames and the feeling in words, both in the accent. */
+/* How it felt: a flame or dot alongside the label. */
 .feel-score {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  color: var(--accent);
+  color: var(--feeling-color, var(--ink-2));
+  white-space: nowrap;
+}
+
+.feel-score.is-compact {
+  gap: 5px;
+}
+
+.feel-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .feel-score .flames {
@@ -194,6 +212,7 @@
 .feel-score .n {
   font-size: 13px;
   font-weight: 500;
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -334,10 +353,8 @@
 
 .tl .is-on .tl-node {
   min-height: 132px;
-  background: var(--accent);
+  background: var(--paper-3);
   border-color: var(--accent);
-  color: var(--accent-ink);
-  box-shadow: 0 0 28px -8px color-mix(in srgb, var(--accent) 75%, transparent);
 }
 
 .tl .is-on .tl-main {
@@ -439,6 +456,14 @@
   color: var(--ink-2);
 }
 
+.workout-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 2px;
+}
+
 /* --- calendar: week strip --- */
 
 .week {
@@ -501,10 +526,16 @@
 
 .week-day .dot,
 .month-day .dot {
-  width: 4px;
-  height: 4px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--feeling-color, var(--ink-2));
+}
+
+.week-day .dot.is-multiple,
+.month-day .dot.is-multiple {
+  border: 1px solid var(--ink-2);
+  background: transparent;
 }
 
 .dot.is-none {

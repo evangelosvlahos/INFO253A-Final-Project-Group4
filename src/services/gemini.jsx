@@ -1,4 +1,5 @@
 import { isValidTime } from '../utils/time.jsx'
+import { ALL_FEELS } from '../utils/workout.jsx'
 
 export const GEMINI_MODEL = 'gemini-3.5-flash-lite'
 export const MAX_AUDIO_BYTES = 10 * 1024 * 1024
@@ -13,7 +14,7 @@ const SYSTEM_PROMPT = `Extract one completed workout draft from the audio. Retur
   "date": "YYYY-MM-DD" | null,
   "time": "HH:mm" | null,
   "durationMinutes": number | null,
-  "feeling": 1 | 2 | 3 | 4 | 5 | null,
+  "feeling": 1 | 2 | 3 | 4 | null,
   "notes": string | null,
   "type": "running" | "lifting" | "yoga" | "walking" | "other",
   "data": object
@@ -22,7 +23,7 @@ For running and walking, data is {"distanceKm": number | null}.
 For lifting, data is {"exercises": [{"name": string, "sets": [{"reps": integer | null, "weightKg": number | null}]}]}.
 For yoga and other activities, data is {}. Use yoga for yoga, stretching, pilates and mobility work, and other for anything that fits none of the types.
 Use kilometers, kilograms, and minutes; convert explicitly stated units.
-Feeling: 1 very bad, 2 bad, 3 okay, 4 good, 5 great.
+Feeling: 1 Drained, 2 Heavy, 3 Steady, 4 Good.
 Workout and exercise names must be non-empty strings. Use a short workout title based on the activity described; exercise names must come from the exercises mentioned.
 Use null only where allowed above for missing details; do not invent numbers or infer feelings from tone.
 Use the provided local date when no date is mentioned; resolve relative dates against it.
@@ -48,7 +49,7 @@ export function validateWorkoutDraft(value) {
     if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value.date) invalid()
   }
   if (value.time !== null && !isValidTime(value.time)) invalid()
-  if (!isNumber(value.durationMinutes, 0.01) || !isNumber(value.feeling, 1, true) || value.feeling > 5) invalid()
+  if (!isNumber(value.durationMinutes, 0.01) || (value.feeling !== null && !ALL_FEELS.includes(value.feeling))) invalid()
   if (value.notes !== null && typeof value.notes !== 'string') invalid()
   if (!isObject(value.data)) invalid()
 

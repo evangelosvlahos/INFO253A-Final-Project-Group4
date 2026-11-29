@@ -64,9 +64,15 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
   /** The last thing voice had to say: why it didn't work. */
   const [voice, setVoice] = useState(null)
   const request = useRef(null)
-  /** A finished recording, waiting for "Fill form from recording". */
+  /** A finished recording, kept briefly for playback while Gemini fills the form. */
   const [clip, setClip] = useState(null)
-  const recorder = useRecorder({ onAudio: setClip, onError: text => setVoice({ ok: false, text }) })
+  const recorder = useRecorder({
+    onAudio: audio => {
+      setClip(audio)
+      fillFrom(audio)
+    },
+    onError: text => setVoice({ ok: false, text }),
+  })
   const recording = recorder.status === 'recording'
   /** While voice is at work the form stays on screen, but can't be typed into. */
   const busy = recorder.status !== 'idle' || filling
@@ -106,6 +112,7 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
   /** Start recording. Without a key there's nowhere to send it, so say so instead. */
   function beginListening() {
     setVoice(null)
+    setClip(null)
     setPicking(null)
     if (!apiKey.trim()) {
       setVoice({ ok: false, needsKey: true, text: NEEDS_KEY })
@@ -158,6 +165,7 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
       setClip(null)
     } catch (cause) {
       if (request.current !== controller) return
+      setClip(null)
       const text = controller.signal.aborted ? 'That took too long. Try again.' : cause instanceof Error ? cause.message : 'Something went wrong. Try again.'
       // A problem with the key is fixed in Settings, so the card offers the way there.
       setVoice({ ok: false, needsKey: /API key/i.test(text), text })
@@ -290,7 +298,7 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
         <div className="vc-said rise">
           <div className="vc-said-top">
             <span className="vc-label">
-              {recording ? 'Listening' : busy ? 'One moment' : clip ? 'Recording ready' : voice && !voice.needsKey ? 'Voice' : 'Log by voice'}
+              {recording ? 'Listening' : busy ? 'One moment' : voice && !voice.needsKey ? 'Voice' : 'Log by voice'}
             </span>
             {busy ? (
               <button type="button" className="vc-rerecord" onClick={cancelVoice}>
@@ -317,23 +325,12 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
                       ? linkSettings(voice.text, onOpenSettings)
                       : voice
                         ? voice.text
-                        : clip
-                          ? 'Choose Fill form from recording to send it to Google Gemini.'
-                          : apiKey.trim()
+                        : apiKey.trim()
                             ? 'Hold Speak and describe your workout, then release to finish. You can also fill in the form below.'
                             : linkSettings(NEEDS_KEY, onOpenSettings)}
             </p>
           </div>
-          {clip && !busy && (
-            <>
-              <RecordingPlayback clip={clip} />
-              <div className="vc-actions">
-                <button type="button" className="vc-save" onClick={() => fillFrom(clip)}>
-                  Fill form from recording
-                </button>
-              </div>
-            </>
-          )}
+          {clip && <RecordingPlayback clip={clip} />}
         </div>
       )}
 

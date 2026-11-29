@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { formatWorkoutTime } from '../utils/time.jsx'
-import { ChevronLeft, ChevronRight, ClockIcon, KeyIcon } from './Icons.jsx'
+import { ChevronLeft, ChevronRight, ClockIcon, KeyIcon, MicIcon } from './Icons.jsx'
 import { ChoiceSheet } from './TimeSheet.jsx'
 import './WorkoutDetail.css'
 import './Log.css'
@@ -19,12 +19,16 @@ const TIME_FORMATS = [
 function Settings({ apiKey, preferences, onSave, onClose }) {
   const [key, setKey] = useState(apiKey)
   const [timeFormat, setTimeFormat] = useState(preferences.timeFormat)
+  const [autoProcessRecording, setAutoProcessRecording] = useState(preferences.autoProcessRecording === true)
   /** The row the wheel belongs to while it's open, so it can sit just under it. */
   const [anchor, setAnchor] = useState(null)
   const formatLabel = TIME_FORMATS.find(option => option.id === timeFormat).label
 
   function save() {
-    onSave({ apiKey: key.trim(), preferences: { ...preferences, timeFormat } })
+    onSave({
+      apiKey: key.trim(),
+      preferences: { ...preferences, timeFormat, autoProcessRecording },
+    })
   }
 
   return (
@@ -52,6 +56,20 @@ function Settings({ apiKey, preferences, onSave, onClose }) {
           <span className="k">Time format</span>
           <span className="v">{formatLabel}</span>
           <ChevronRight className="prop-chev" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          className="prop set-switch-row"
+          role="switch"
+          aria-checked={autoProcessRecording}
+          onClick={() => setAutoProcessRecording(current => !current)}
+        >
+          <MicIcon className="prop-icon" aria-hidden="true" />
+          <span className="k">Auto-process recording</span>
+          <span className={`set-switch ${autoProcessRecording ? 'is-on' : ''}`} aria-hidden="true">
+            <span />
+          </span>
         </button>
 
         {/* The key is typed straight into its row. */}

@@ -30,3 +30,36 @@
   text-underline-offset: 3px;
   white-space: nowrap;
 }
+
+.set-switch-row {
+  width: 100%;
+  text-align: left;
+}
+
+.set-switch {
+  flex-shrink: 0;
+  width: 44px;
+  height: 26px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--paper-3);
+  transition: background 160ms var(--ease);
+}
+
+.set-switch span {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  transition: transform 160ms var(--ease), background 160ms var(--ease);
+}
+
+.set-switch.is-on {
+  background: var(--accent);
+}
+
+.set-switch.is-on span {
+  transform: translateX(18px);
+  background: var(--accent-ink);
+}

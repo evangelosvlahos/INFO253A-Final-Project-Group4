@@ -54,7 +54,7 @@ const blankForm = () => ({
  * onDone is called once the save has been confirmed on screen.
  * registerMic hands the nav's round button its role: { mode, onPress }, or null on leaving.
  */
-function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, registerMic }) {
+function Log({ timeFormat = '12', autoProcessRecording = false, apiKey, onOpenSettings, onSave, onDone, registerMic }) {
   const [phase, setPhase] = useState('form')
   const [form, setForm] = useState(blankForm)
   /** Extra detail Gemini picked up from the recording, kept with the workout. */
@@ -64,12 +64,12 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
   /** The last thing voice had to say: why it didn't work. */
   const [voice, setVoice] = useState(null)
   const request = useRef(null)
-  /** A finished recording, kept briefly for playback while Gemini fills the form. */
+  /** A finished recording, kept for playback or automatic processing. */
   const [clip, setClip] = useState(null)
   const recorder = useRecorder({
     onAudio: audio => {
       setClip(audio)
-      fillFrom(audio)
+      if (autoProcessRecording) fillFrom(audio)
     },
     onError: text => setVoice({ ok: false, text }),
   })
@@ -298,7 +298,7 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
         <div className="vc-said rise">
           <div className="vc-said-top">
             <span className="vc-label">
-              {recording ? 'Listening' : busy ? 'One moment' : voice && !voice.needsKey ? 'Voice' : 'Log by voice'}
+              {recording ? 'Listening' : busy ? 'One moment' : clip ? 'Recording ready' : voice && !voice.needsKey ? 'Voice' : 'Log by voice'}
             </span>
             {busy ? (
               <button type="button" className="vc-rerecord" onClick={cancelVoice}>
@@ -325,12 +325,25 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
                       ? linkSettings(voice.text, onOpenSettings)
                       : voice
                         ? voice.text
-                        : apiKey.trim()
+                        : clip
+                          ? 'Choose Fill form from recording to send it to Google Gemini.'
+                          : apiKey.trim()
                             ? 'Hold Speak and describe your workout, then release to finish. You can also fill in the form below.'
                             : linkSettings(NEEDS_KEY, onOpenSettings)}
             </p>
           </div>
-          {clip && <RecordingPlayback clip={clip} />}
+          {clip && (
+            <>
+              <RecordingPlayback clip={clip} />
+              {!busy && !autoProcessRecording && (
+                <div className="vc-actions">
+                  <button type="button" className="vc-save" onClick={() => fillFrom(clip)}>
+                    Fill form from recording
+                  </button>
+                </div>
+              )}
+            </>
+          )}
         </div>
       )}
 

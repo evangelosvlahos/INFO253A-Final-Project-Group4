@@ -54,7 +54,7 @@ const blankForm = () => ({
  * onDone is called once the save has been confirmed on screen.
  * registerMic hands the nav's round button its role: { mode, onPress }, or null on leaving.
  */
-function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, registerMic }) {
+function Log({ timeFormat = '12', autoProcessRecording = false, apiKey, onOpenSettings, onSave, onDone, registerMic }) {
   const [phase, setPhase] = useState('form')
   const [form, setForm] = useState(blankForm)
   /** Extra detail Gemini picked up from the recording, kept with the workout. */
@@ -64,9 +64,15 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
   /** The last thing voice had to say: why it didn't work. */
   const [voice, setVoice] = useState(null)
   const request = useRef(null)
-  /** A finished recording, waiting for "Fill form from recording". */
+  /** A finished recording, kept for playback or automatic processing. */
   const [clip, setClip] = useState(null)
-  const recorder = useRecorder({ onAudio: setClip, onError: text => setVoice({ ok: false, text }) })
+  const recorder = useRecorder({
+    onAudio: audio => {
+      setClip(audio)
+      if (autoProcessRecording) fillFrom(audio)
+    },
+    onError: text => setVoice({ ok: false, text }),
+  })
   const recording = recorder.status === 'recording'
   /** While voice is at work the form stays on screen, but can't be typed into. */
   const busy = recorder.status !== 'idle' || filling
@@ -106,6 +112,7 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
   /** Start recording. Without a key there's nowhere to send it, so say so instead. */
   function beginListening() {
     setVoice(null)
+    setClip(null)
     setPicking(null)
     if (!apiKey.trim()) {
       setVoice({ ok: false, needsKey: true, text: NEEDS_KEY })
@@ -158,6 +165,7 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
       setClip(null)
     } catch (cause) {
       if (request.current !== controller) return
+      setClip(null)
       const text = controller.signal.aborted ? 'That took too long. Try again.' : cause instanceof Error ? cause.message : 'Something went wrong. Try again.'
       // A problem with the key is fixed in Settings, so the card offers the way there.
       setVoice({ ok: false, needsKey: /API key/i.test(text), text })
@@ -324,14 +332,16 @@ function Log({ timeFormat = '12', apiKey, onOpenSettings, onSave, onDone, regist
                             : linkSettings(NEEDS_KEY, onOpenSettings)}
             </p>
           </div>
-          {clip && !busy && (
+          {clip && (
             <>
               <RecordingPlayback clip={clip} />
-              <div className="vc-actions">
-                <button type="button" className="vc-save" onClick={() => fillFrom(clip)}>
-                  Fill form from recording
-                </button>
-              </div>
+              {!busy && !autoProcessRecording && (
+                <div className="vc-actions">
+                  <button type="button" className="vc-save" onClick={() => fillFrom(clip)}>
+                    Fill form from recording
+                  </button>
+                </div>
+              )}
             </>
           )}
         </div>

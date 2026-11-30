@@ -51,13 +51,20 @@ valid time; there is no old-format support.
 
 ## Settings
 
-Settings has the 12/24-hour clock preference and the Gemini API key. Choose
-**Save** to apply changes; the back button discards them.
+Settings has the 12/24-hour clock preference, recording processing preference,
+and Gemini API key. Choose **Save** to apply changes; the back button discards
+them.
 
 The clock preference changes how times are shown and how the time pickers
-work, not the stored value. The theme and clock preference are saved in
-localStorage under `fitness-log-preferences`; the API key remains in memory
-only.
+work, not the stored value. **Auto-process recording** controls when Gemini
+processes a finished voice recording:
+
+- Off (default): keep the recording ready and choose **Fill form from recording**
+  when you want it processed.
+- On: send the recording to Gemini automatically as soon as recording finishes.
+
+The theme, clock preference, and auto-process preference are saved in
+localStorage under `fitness-log-preferences`; the API key remains in memory only.
 
 ## Voice input
 
@@ -68,8 +75,9 @@ only.
    Space or Enter. If you release while the browser is asking for permission,
    hold Speak again after granting access.
 3. Use **Play recording** to listen locally. Drag across the waveform or use
-   the arrow keys to jump to another point. Choose **Fill form from recording**
-   to send the audio to Google Gemini, or **Discard** to drop it. Review the
+   the arrow keys to jump to another point. If **Auto-process recording** is on
+   in Settings, the recording is sent to Gemini automatically; otherwise choose
+   **Fill form from recording**. Choose **Discard** to drop it. Review the
    populated fields, complete what is still needed, then save.
 
 The listening indicator and playback control use

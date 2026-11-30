@@ -163,9 +163,10 @@ function App() {
       return {
         theme: saved?.theme === 'light' ? 'light' : 'dark',
         timeFormat: saved?.timeFormat === '24' ? '24' : '12',
+        autoProcessRecording: saved?.autoProcessRecording === true,
       }
     } catch {
-      return { theme: 'dark', timeFormat: '12' }
+      return { theme: 'dark', timeFormat: '12', autoProcessRecording: false }
     }
   })
   const [workouts, setWorkouts] = useState(() => {
@@ -218,7 +219,11 @@ function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: preferences.theme, timeFormat: preferences.timeFormat }))
+      localStorage.setItem(PREFERENCES_KEY, JSON.stringify({
+        theme: preferences.theme,
+        timeFormat: preferences.timeFormat,
+        autoProcessRecording: preferences.autoProcessRecording,
+      }))
     } catch {
       console.warn('Could not save display preferences.')
     }
@@ -337,6 +342,7 @@ function App() {
           <div className="screen-keep" hidden={isSettingsOpen}>
             <Log
               timeFormat={preferences.timeFormat}
+              autoProcessRecording={preferences.autoProcessRecording}
               // The key typed in Settings comes first; .env.local is the fallback for local development.
               apiKey={apiKey.trim() || ENV_API_KEY}
               onOpenSettings={openSettings}

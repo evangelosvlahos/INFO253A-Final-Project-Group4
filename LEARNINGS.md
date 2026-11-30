@@ -84,14 +84,11 @@ This prevented malformed JSON from directly corrupting the workout state.
 
 ### Important learnings, challenges, and mistakes
 
-
------ PLEASE HELP EDIT THIS LIST -------
-- We initially started with `react-calendar` to show the activities for the month, with the ability to navigate from month to month. Later, we implemented the functionality on the homepage as a different view (list view vs calendar view) showing one week at a time.
-- We started with the finished recording waiting for a separate fill button push to process the recording into the form fields.
-  We then changed the behavior to process automatically, and ultimately added
-  a Settings preference so users can choose between manual and automatic
-  processing. 
-  
+- Studying familiar workout apps showed us the patterns users already know, which we used for both the interface and the workout schema. That shaped how we designed and built the app.
+- We first used `react-calendar` for a month view. We later replaced it with a calendar view on the home screen that toggles with the list and shows one week at a time, with a month picker for jumping between months.
+- At first, a finished recording waited for a separate button press to fill the
+  form. We then made processing automatic, and finally added a Settings option
+  to choose between manual and automatic.
 - Voice processing and form editing needed different busy states. We learned to
   disable inputs while Gemini was working and allow cancellation or a retry
   without clearing existing form data.
@@ -114,7 +111,8 @@ This prevented malformed JSON from directly corrupting the workout state.
 - JSX and CSS for component layout and responsive behavior.
 - Native browser APIs: `MediaRecorder`, `getUserMedia`, `localStorage`,
   `fetch`, and `AbortController`.
-- Google Gemini's `generateContent` API and JSON response mode.
+- Google Gemini API `generateContent` endpoint with JSON response mode, using
+the `gemini-3.5-flash-lite` model.
 - Motion, Lucide icons, and adapted Rare UI components for interaction and
   visual feedback.
 - Prompt design and validation of structured JSON responses.

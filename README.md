@@ -1,6 +1,6 @@
 # INFO253A-Final-Project-Group4
 
-Final group project for INFO 253A Fall 2026 with Evan, Chengyi, Riska, and Ernest.
+Final group project for INFO 253A Fall 2026 for Group 4 with Ernest Makaika, Riska Ardilla Putri, Evan Vlahos, and Chengyi Zhang.
 See [PROPOSAL.md](PROPOSAL.md).
 
 React + Vite, JSX + CSS, following `../hw-2`.

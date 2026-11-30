@@ -2,7 +2,7 @@
 
 ## Team
 
-- **Team name:** Team 4
+- **Team name:** Group 4
 - **Members:** Ernest Makaika, Riska Ardilla Putri, Evan Vlahos, and Chengyi Zhang
 - **Course:** INFO 253A, Fall 2026
 

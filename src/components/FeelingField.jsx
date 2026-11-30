@@ -6,7 +6,8 @@ import './FeelingField.css'
 
 const TITLE = 'How did it feel?'
 
-export default function FeelingField({ value, onChange }) {
+/** missing: the form was sent off without a feeling, so the row is marked as still needed. */
+export default function FeelingField({ value, missing = false, onChange }) {
   const [open, setOpen] = useState(false)
   const trigger = useRef(null)
   const dialog = useRef(null)
@@ -14,7 +15,16 @@ export default function FeelingField({ value, onChange }) {
 
   return (
     <>
-      <button type="button" ref={trigger} className="prop" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        ref={trigger}
+        className="prop"
+        data-missing={missing ? '' : undefined}
+        aria-label={missing ? `${TITLE} Choose a feeling, required` : undefined}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+      >
         <FlameIcon className="prop-icon feeling-icon" data-feeling={value} />
         <span className="k">{TITLE}</span>
         <span className="v">{FEEL_LABELS[value] ?? 'Choose a feeling'}</span>

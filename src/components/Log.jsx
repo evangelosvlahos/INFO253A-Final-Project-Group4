@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { extractWorkout } from '../services/gemini.jsx'
 import { useRecorder } from '../utils/useRecorder.jsx'
 import { fmtPace, shortDescription } from '../utils/workout.jsx'
-import { today } from '../utils/dates.jsx'
+import { fmtMinutes, today } from '../utils/dates.jsx'
 import { endDayLabel, formatEndTime, formatWorkoutTime, nowMinutes, toClock, toMinutes } from '../utils/time.jsx'
 import { EndTimeSheet, TimeSheet } from './TimeSheet.jsx'
 import NumInput, { decimal, digits } from './NumInput.jsx'
@@ -11,7 +11,7 @@ import FeelingField from './FeelingField.jsx'
 import FluidOrb from './FluidOrb.jsx'
 import RecordingPlayback from './RecordingPlayback.jsx'
 import {
-  CheckIcon, ChevronLeft, ChevronRight, ClockIcon, DistanceIcon, PaceIcon, PlusIcon, RepsIcon, SetsIcon,
+  CheckIcon, ChevronLeft, ChevronRight, ClockEndIcon, ClockIcon, DistanceIcon, DurationIcon, PaceIcon, PlusIcon, RepsIcon, SetsIcon,
 } from './Icons.jsx'
 import './WorkoutDetail.css'
 import './Log.css'
@@ -79,6 +79,10 @@ function Log({ timeFormat = '12', autoProcessRecording = false, apiKey, onOpenSe
   /** Which wheels are open, if any, and the row they belong to. */
   const [picking, setPicking] = useState(null)
   const [anchor, setAnchor] = useState(null)
+  /** The field Save was last refused for, and how many times it has been refused. */
+  const [flagged, setFlagged] = useState(null)
+  const [attempts, setAttempts] = useState(0)
+  const fields = useRef(null)
   const set = patch => setForm(previous => ({ ...previous, ...patch }))
   const fmtTime = value => formatWorkoutTime(value, timeFormat)
 
@@ -194,24 +198,52 @@ function Log({ timeFormat = '12', autoProcessRecording = false, apiKey, onOpenSe
   // Leaving the screen drops any request still in flight.
   useEffect(() => () => request.current?.abort(), [])
 
-  /** The first thing still needed before saving. */
-  function missing() {
-    if (!form.name.trim()) return 'a workout name'
-    if (!form.type) return 'a type'
-    if (!form.time) return 'a start time'
-    if (!Number.isFinite(duration) || duration <= 0) return 'a duration'
-    if (!form.feeling) return 'how it felt'
-    if (isRun && !(distance > 0)) return 'a distance'
+  /**
+   * Every field the form needs, in the order it reads, and whether each is still unanswered.
+   * Those in the set tables say which exercise and set they belong to.
+   */
+  function required() {
+    const list = [
+      { field: 'name', empty: !form.name.trim() },
+      { field: 'type', empty: !form.type },
+      { field: 'start', empty: !form.time },
+      { field: 'end', empty: !Number.isFinite(duration) || duration <= 0 },
+      { field: 'feeling', empty: !form.feeling },
+    ]
+    if (isRun) list.push({ field: 'distance', empty: !(distance > 0) })
     if (isLift) {
-      if (form.exercises.some(exercise => !exercise.name.trim())) return 'a name for each exercise'
-      if (allSets.some(item => !(Number(item.reps) >= 1) || item.kg === '')) return 'weight and reps for every set'
+      form.exercises.forEach(({ name, sets }, exercise) => {
+        list.push({ field: 'exercise', exercise, empty: !name.trim() })
+        sets.forEach((item, set) => {
+          list.push({ field: 'kg', exercise, set, empty: item.kg === '' })
+          list.push({ field: 'reps', exercise, set, empty: !(Number(item.reps) >= 1) })
+        })
+      })
     }
-    return null
+    return list
   }
-  const needs = missing()
+  const sameField = (a, b) => a.field === b.field && a.exercise === b.exercise && a.set === b.set
+  const needed = required()
+  /** The first field still unanswered; null once the form can be saved. */
+  const needs = needed.find(item => item.empty) ?? null
+  /** A field is marked only by trying to save without it, and only until it's answered. */
+  const marked = flagged && needed.some(item => item.empty && sameField(item, flagged)) ? flagged : null
+  const isMarked = (field, exercise, set) => marked !== null && sameField(marked, { field, exercise, set })
+  /** The attribute that marks a field; absent when it isn't the one. */
+  const mark = (...where) => (isMarked(...where) ? '' : undefined)
+
+  // Answering the marked field ends the warning. The next one waits for the next try at saving.
+  useEffect(() => {
+    if (flagged && !marked) setFlagged(null)
+  }, [flagged, marked])
 
   function save() {
-    if (needs) return
+    // Not ready: point at the first thing missing instead.
+    if (needs) {
+      setFlagged(needs)
+      setAttempts(count => count + 1)
+      return
+    }
     const description = form.description.trim()
     // What was said in full is kept, unless the short line it became has been rewritten since.
     const notes = heardNotes && description === shortDescription(heardNotes) ? heardNotes : description
@@ -237,6 +269,20 @@ function Log({ timeFormat = '12', autoProcessRecording = false, apiKey, onOpenSe
     setPhase('saved')
   }
 
+  // Each try at saving too early brings the missing field into view, ready to fill, with a small nudge.
+  useEffect(() => {
+    const field = attempts > 0 && fields.current?.querySelector('[data-missing]')
+    if (!field) return
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const control = field.matches('input, button') ? field : field.querySelector('input, button')
+    control?.focus({ preventScroll: true })
+    field.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
+    if (!still) {
+      const moved = field.querySelector('.v') ?? field
+      moved.animate?.({ transform: ['none', 'translateX(-4px)', 'translateX(3px)', 'translateX(-2px)', 'none'] }, { duration: 320, easing: 'ease-out' })
+    }
+  }, [attempts])
+
   // Close the loop: confirm the save, then hand back to Home.
   useEffect(() => {
     if (phase !== 'saved') return
@@ -249,6 +295,8 @@ function Log({ timeFormat = '12', autoProcessRecording = false, apiKey, onOpenSe
     cancelVoice()
     setClip(null)
     setForm(blankForm())
+    setFlagged(null)
+    setAttempts(0)
     setHeardNotes(null)
     setVoice(null)
     setPicking(null)
@@ -287,7 +335,8 @@ function Log({ timeFormat = '12', autoProcessRecording = false, apiKey, onOpenSe
           <ChevronLeft />
         </button>
         <h1 className="edit-bar-title">Log workout</h1>
-        <button type="button" className="edit-save" disabled={needs !== null || busy} onClick={save}>
+        {/* Dimmed until the form is complete, but still answers a tap by marking what's missing. */}
+        <button type="button" className="edit-save" disabled={busy} aria-disabled={needs !== null || undefined} onClick={save}>
           Save
         </button>
       </div>
@@ -348,13 +397,15 @@ function Log({ timeFormat = '12', autoProcessRecording = false, apiKey, onOpenSe
       )}
 
       {/* The form itself. It can't be typed into while voice is at work. */}
-      <div className={`log-fields ${busy ? 'is-busy' : ''}`} inert={busy ? '' : undefined}>
+      <div ref={fields} className={`log-fields ${busy ? 'is-busy' : ''}`} inert={busy ? '' : undefined}>
         <input
           className="detail-title edit-name"
           value={form.name}
           onChange={event => set({ name: event.target.value })}
           placeholder="Workout name"
           aria-label="Workout name"
+          aria-invalid={isMarked('name') || undefined}
+          data-missing={mark('name')}
           autoComplete="off"
         />
         <input
@@ -367,7 +418,7 @@ function Log({ timeFormat = '12', autoProcessRecording = false, apiKey, onOpenSe
           autoComplete="off"
         />
 
-        <div className="period-toggle log-kind" role="group" aria-label="Type">
+        <div className="period-toggle log-kind" role="group" aria-label="Type" data-missing={mark('type')}>
           {KINDS.map(kind => (
             <button key={kind.id} type="button" aria-pressed={form.type === kind.id} onClick={() => set({ type: kind.id })}>
               {kind.label}
@@ -380,52 +431,59 @@ function Log({ timeFormat = '12', autoProcessRecording = false, apiKey, onOpenSe
           <div className="props rise">
             <DateField value={form.date} onChange={date => set({ date })} />
 
-            {/* The time frame: start and end each open their own wheels, and the length
-                can be typed on the right. Each is changed on its own. */}
-            <div className="prop prop-split">
-              <ClockIcon className="prop-icon" aria-hidden="true" />
-              <span className="k prop-times">
-                <button
-                  type="button"
-                  className={`prop-time ${form.time ? '' : 'is-empty'}`}
-                  aria-haspopup="dialog"
-                  aria-expanded={picking === 'start'}
-                  aria-label={form.time ? `Start time, ${fmtTime(form.time)}` : 'Add a start time'}
-                  onClick={event => pick('start', event)}
-                >
-                  {form.time ? fmtTime(form.time) : 'Add a start time'}
-                </button>
-                {endMin !== null && (
-                  <>
-                    <span aria-hidden="true">–</span>
-                    <button
-                      type="button"
-                      className="prop-time"
-                      aria-haspopup="dialog"
-                      aria-expanded={picking === 'end'}
-                      aria-label={`End time, ${formatEndTime(endMin, timeFormat)}`}
-                      onClick={event => pick('end', event)}
-                    >
-                      {formatEndTime(endMin, timeFormat)}
-                    </button>
-                  </>
-                )}
-              </span>
-              <label className="v">
-                <NumInput label="Duration in minutes" value={form.duration} unit="min" onChange={value => set({ duration: digits(value) })} />
-              </label>
-              <ChevronRight className="prop-chev" aria-hidden="true" />
+            {/* The time frame, one row for each thing asked: when it started, then when
+                it ended. The end waits for a start to count from. */}
+            <button
+              type="button"
+              className="prop"
+              aria-haspopup="dialog"
+              aria-expanded={picking === 'start'}
+              aria-label={form.time ? `Start time, ${fmtTime(form.time)}` : isMarked('start') ? 'Add a start time, required' : 'Add a start time'}
+              data-missing={mark('start')}
+              onClick={event => pick('start', event)}
+            >
+              <ClockIcon className="prop-icon" />
+              <span className="k">Start time</span>
+              <span className="v">{form.time ? fmtTime(form.time) : 'Add a start time'}</span>
+              <ChevronRight className="prop-chev" />
+            </button>
+            <button
+              type="button"
+              className="prop"
+              disabled={startMin === null}
+              aria-haspopup="dialog"
+              aria-expanded={picking === 'end'}
+              aria-label={endMin !== null ? `End time, ${formatEndTime(endMin, timeFormat)}` : isMarked('end') ? 'Add an end time, required' : 'Add an end time'}
+              data-missing={mark('end')}
+              onClick={event => pick('end', event)}
+            >
+              <ClockEndIcon className="prop-icon" />
+              <span className="k">End time</span>
+              <span className="v">{endMin !== null ? formatEndTime(endMin, timeFormat) : 'Add an end time'}</span>
+              <ChevronRight className="prop-chev" />
+            </button>
+            {/* Worked out from the two times above, like the pace below. */}
+            <div className="prop">
+              <DurationIcon className="prop-icon" aria-hidden="true" />
+              <span className="k">Duration</span>
+              <span className="v">{duration > 0 ? fmtMinutes(duration) : '–'}</span>
             </div>
 
-            <FeelingField value={form.feeling} onChange={feeling => set({ feeling })} />
+            <FeelingField value={form.feeling} missing={isMarked('feeling')} onChange={feeling => set({ feeling })} />
 
             {hasDistance && (
               <>
-                <label className="prop">
+                <label className="prop" data-missing={mark('distance')}>
                   <DistanceIcon className="prop-icon" aria-hidden="true" />
                   <span className="k">Distance</span>
                   <span className="v">
-                    <NumInput label="Distance in kilometres" value={form.distance} unit="km" onChange={value => set({ distance: decimal(value) })} />
+                    <NumInput
+                      label="Distance in kilometres"
+                      value={form.distance}
+                      unit="km"
+                      invalid={isMarked('distance')}
+                      onChange={value => set({ distance: decimal(value) })}
+                    />
                   </span>
                   <ChevronRight className="prop-chev" aria-hidden="true" />
                 </label>
@@ -467,6 +525,8 @@ function Log({ timeFormat = '12', autoProcessRecording = false, apiKey, onOpenSe
                     onChange={event => setExercise(exerciseIndex, { name: event.target.value })}
                     placeholder="Exercise name"
                     aria-label={`Exercise ${exerciseIndex + 1} name`}
+                    aria-invalid={isMarked('exercise', exerciseIndex) || undefined}
+                    data-missing={mark('exercise', exerciseIndex)}
                     autoComplete="off"
                   />
                 </caption>
@@ -481,17 +541,19 @@ function Log({ timeFormat = '12', autoProcessRecording = false, apiKey, onOpenSe
                   {exercise.sets.map((item, setIndex) => (
                     <tr key={setIndex}>
                       <th scope="row">{setIndex + 1}</th>
-                      <td>
+                      <td data-missing={mark('kg', exerciseIndex, setIndex)}>
                         <NumInput
                           label={`Exercise ${exerciseIndex + 1}, set ${setIndex + 1}, kilograms`}
                           value={item.kg}
+                          invalid={isMarked('kg', exerciseIndex, setIndex)}
                           onChange={value => setCell(exerciseIndex, setIndex, { kg: decimal(value) })}
                         />
                       </td>
-                      <td>
+                      <td data-missing={mark('reps', exerciseIndex, setIndex)}>
                         <NumInput
                           label={`Exercise ${exerciseIndex + 1}, set ${setIndex + 1}, reps`}
                           value={item.reps}
+                          invalid={isMarked('reps', exerciseIndex, setIndex)}
                           onChange={value => setCell(exerciseIndex, setIndex, { reps: digits(value) })}
                         />
                       </td>
@@ -534,13 +596,6 @@ function Log({ timeFormat = '12', autoProcessRecording = false, apiKey, onOpenSe
         )}
       </div>
 
-      {/* One quiet line, once there's something on the form: what's still needed to save. */}
-      {dirty && (
-        <p className="log-hint log-status" role="status">
-          {needs ? `Still needed: ${needs}.` : 'Ready to save.'}
-        </p>
-      )}
-
       <div style={{ flex: 1 }} />
 
       {dirty && (
@@ -575,8 +630,8 @@ function Log({ timeFormat = '12', autoProcessRecording = false, apiKey, onOpenSe
         />
       )}
 
-      {/* The end. The start stays where it is. */}
-      {picking === 'end' && startMin !== null && endMin !== null && (
+      {/* The end. The start stays where it is, and the length follows. */}
+      {picking === 'end' && startMin !== null && (
         <EndTimeSheet
           anchor={anchor}
           timeFormat={timeFormat}

@@ -292,34 +292,20 @@
 }
 
 /* Counted, not typed: a plain grey value, and no chevron to tap. */
-div.prop:not(.prop-split) {
+div.prop {
   cursor: default;
 }
 
-div.prop:not(.prop-split) .v {
+div.prop .v {
   padding-right: 20px;
 }
 
-/* The time frame: two times, each with its own dropdown, and a dash between. */
-.prop-times {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+/* A row that waits on another, like the end before there's a start. */
+.prop[disabled] {
+  cursor: default;
 }
 
-/* Reads as plain text; a tap opens the time wheels. */
-.prop-time {
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
-
-.prop-time[aria-expanded="true"] {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+.prop[disabled] > * {
+  opacity: 0.45;
 }
 

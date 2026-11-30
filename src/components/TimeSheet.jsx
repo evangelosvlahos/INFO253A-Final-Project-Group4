@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CheckIcon, CloseIcon } from './Icons.jsx'
-import { endDayLabel, formatWorkoutTime, MINUTES_PER_DAY, toClock } from '../utils/time.jsx'
+import { endDayLabel, formatWorkoutTime, MINUTES_PER_DAY, nowMinutes, toClock } from '../utils/time.jsx'
 import './TimeSheet.css'
 
 /** Height of one row on a wheel, in px. Five rows show at a time. Keep in step with the CSS. */
@@ -38,25 +38,32 @@ export function TimeSheet({ title, anchor, value, timeFormat = '12', check, onDo
   )
 }
 
-/** Edit the end clock on the day it already falls on. Duration can change the day. */
+/**
+ * Pick when it ended. The end is the next time the clock reads that after the start,
+ * so a time earlier than the start falls on the next day, and the note says so.
+ *
+ * start: minutes from midnight.
+ * end: minutes from the start day's midnight, or null when there's no end yet.
+ * onDone gets the new length in minutes. An end left as it was changes nothing.
+ */
 export function EndTimeSheet({ start, end, anchor, timeFormat, onDone, onClose }) {
-  const roundedEnd = Math.round(end)
-  const clock = roundedEnd % MINUTES_PER_DAY
-  const dayStart = roundedEnd - clock
-  const day = endDayLabel(end)
+  const clock = end === null ? null : Math.round(end) % MINUTES_PER_DAY
+  const day = end === null ? '' : endDayLabel(end)
+  // With no end yet, open on now if that's after the start, else half an hour in.
+  const opening = clock ?? (nowMinutes() > start ? nowMinutes() : (start + 30) % MINUTES_PER_DAY)
   return (
     <TimeSheet
-      title={day ? `End time (${day})` : 'End time'}
+      title="End time"
       anchor={anchor}
       timeFormat={timeFormat}
-      value={clock}
-      check={minutes =>
-        minutes === clock || dayStart + minutes > start
-          ? { ok: true, text: '' }
-          : { ok: false, text: `Has to be after the ${formatWorkoutTime(toClock(start), timeFormat)} start` }
-      }
+      value={opening}
+      check={minutes => {
+        if (minutes === clock) return { ok: true, text: day && day.charAt(0).toUpperCase() + day.slice(1) }
+        if (minutes === start) return { ok: false, text: `Can’t be the same as the ${formatWorkoutTime(toClock(start), timeFormat)} start` }
+        return { ok: true, text: minutes < start ? 'Next day' : '' }
+      }}
       onDone={minutes => {
-        if (minutes !== clock) onDone(dayStart + minutes - start)
+        if (minutes !== clock) onDone((minutes - start + MINUTES_PER_DAY) % MINUTES_PER_DAY)
         onClose()
       }}
       onClose={onClose}

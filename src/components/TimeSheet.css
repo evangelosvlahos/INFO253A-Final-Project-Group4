@@ -120,10 +120,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.prop-split:focus-within .v {
-  text-decoration: none;
-}
-
 .edit .sets {
   margin-top: 26px;
 }

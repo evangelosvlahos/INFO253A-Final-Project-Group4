@@ -40,22 +40,41 @@
   opacity: 0.45;
 }
 
-/* Save waits until the form is complete. */
-.edit-save[disabled] {
+/* Save is dimmed until the form is complete. While voice is at work it can't be pressed at all. */
+.edit-save[disabled],
+.edit-save[aria-disabled="true"] {
   opacity: 0.4;
+}
+
+.edit-save[disabled] {
   cursor: not-allowed;
+}
+
+/* A field Save was refused for: its prompt turns to the alert colour until it's answered.
+   Only the first one missing is marked, so each try at saving points at one field. */
+.log-fields [data-missing] {
+  scroll-margin: 24px 0 calc(var(--nav-h) + 24px);
+}
+
+.prop[data-missing] .v,
+.sets td[data-missing] .edit-num,
+.edit [data-missing]::placeholder,
+.edit [data-missing] input::placeholder {
+  color: var(--alert);
+}
+
+/* At title size the full colour shouts, so it's let down a little. */
+.edit .edit-name[data-missing]::placeholder {
+  color: color-mix(in srgb, var(--alert) 70%, var(--paper));
+}
+
+.log-kind[data-missing] {
+  border-color: var(--alert);
 }
 
 /* What was said sits above the form it filled in. */
 .edit > .vc-said {
   margin: 0 0 22px;
-}
-
-/* A row that hasn't been answered yet reads as a prompt, not a value. */
-.prop .k.is-empty,
-.prop .prop-time.is-empty {
-  color: var(--ink-2);
-  font-weight: 400;
 }
 
 /* The exercise name is typed straight into the table's caption. */
@@ -75,10 +94,6 @@
 }
 
 .log-add-exercise {
-  margin-top: 22px;
-}
-
-.log-status {
   margin-top: 22px;
 }
 

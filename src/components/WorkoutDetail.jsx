@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { fmtMonthDay } from '../utils/dates.jsx'
+import { fmtMinutes, fmtMonthDay } from '../utils/dates.jsx'
 import { endDayLabel, formatEndTime, formatWorkoutTime, toClock, toMinutes } from '../utils/time.jsx'
 import { ALL_FEELS, describe, distanceOf, exercisesOf, fmtPace } from '../utils/workout.jsx'
 import {
-  ChevronLeft, ChevronRight, ClockIcon, DistanceIcon, PaceIcon, RepsIcon, SetsIcon, WorkoutIcon,
+  ChevronLeft, ChevronRight, ClockEndIcon, ClockIcon, DistanceIcon, DurationIcon, PaceIcon, RepsIcon, SetsIcon, WorkoutIcon,
 } from './Icons.jsx'
 import { FeelScore, WorkoutStats } from './WorkoutStats.jsx'
 import { EndTimeSheet, TimeSheet } from './TimeSheet.jsx'
@@ -215,36 +215,38 @@ function EditWorkout({ workout, timeFormat, onCancel, onSave, onDelete }) {
       <div className="props">
         <DateField value={draft.date} onChange={date => set({ date })} />
 
-        {/* The start and end each open their own time wheels. */}
-        <div className="prop prop-split">
-          <ClockIcon className="prop-icon" aria-hidden="true" />
-          <span className="k prop-times">
-            <button
-              type="button"
-              className="prop-time"
-              aria-haspopup="dialog"
-              aria-expanded={picking === 'start'}
-              aria-label={`Start time, ${fmtTime(draft.time)}`}
-              onClick={event => pick('start', event)}
-            >
-              {fmtTime(draft.time)}
-            </button>
-            <span aria-hidden="true">–</span>
-            <button
-              type="button"
-              className="prop-time"
-              aria-haspopup="dialog"
-              aria-expanded={picking === 'end'}
-              aria-label={`End time, ${formatEndTime(endMin, timeFormat)}`}
-              onClick={event => pick('end', event)}
-            >
-              {formatEndTime(endMin, timeFormat)}
-            </button>
-          </span>
-          <label className="v">
-            <NumInput label="Duration in minutes" value={draft.duration} unit="min" onChange={value => set({ duration: digits(value) })} />
-          </label>
-          <ChevronRight className="prop-chev" aria-hidden="true" />
+        {/* The time frame, one row for each thing asked: when it started, then when it ended. */}
+        <button
+          type="button"
+          className="prop"
+          aria-haspopup="dialog"
+          aria-expanded={picking === 'start'}
+          aria-label={`Start time, ${fmtTime(draft.time)}`}
+          onClick={event => pick('start', event)}
+        >
+          <ClockIcon className="prop-icon" />
+          <span className="k">Start time</span>
+          <span className="v">{fmtTime(draft.time)}</span>
+          <ChevronRight className="prop-chev" />
+        </button>
+        <button
+          type="button"
+          className="prop"
+          aria-haspopup="dialog"
+          aria-expanded={picking === 'end'}
+          aria-label={hasDuration ? `End time, ${formatEndTime(endMin, timeFormat)}` : 'Add an end time'}
+          onClick={event => pick('end', event)}
+        >
+          <ClockEndIcon className="prop-icon" />
+          <span className="k">End time</span>
+          <span className="v">{hasDuration ? formatEndTime(endMin, timeFormat) : 'Add an end time'}</span>
+          <ChevronRight className="prop-chev" />
+        </button>
+        {/* Worked out from the two times above, so it reads as a plain value. */}
+        <div className="prop">
+          <DurationIcon className="prop-icon" aria-hidden="true" />
+          <span className="k">Duration</span>
+          <span className="v">{hasDuration ? fmtMinutes(duration) : '–'}</span>
         </div>
 
         <FeelingField value={draft.feeling} onChange={feeling => set({ feeling })} />
@@ -324,7 +326,6 @@ function EditWorkout({ workout, timeFormat, onCancel, onSave, onDelete }) {
       <div className="vc-actions">
         {confirmDelete ? (
           <>
-            <p className="log-hint">Delete this workout? This can’t be undone.</p>
             <button type="button" className="vc-save" onClick={onDelete}>
               Delete workout
             </button>
@@ -363,13 +364,13 @@ function EditWorkout({ workout, timeFormat, onCancel, onSave, onDelete }) {
         />
       )}
 
-      {/* The end. The start stays where it is. */}
+      {/* The end. The start stays where it is, and the length follows. */}
       {picking === 'end' && (
         <EndTimeSheet
           anchor={anchor}
           timeFormat={timeFormat}
           start={startMin}
-          end={endMin}
+          end={hasDuration ? endMin : null}
           onDone={minutes => set({ duration: String(minutes) })}
           onClose={() => setPicking(null)}
         />

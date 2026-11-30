@@ -1,6 +1,7 @@
 import {
   CalendarDays, ChartNoAxesColumn, Check, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight,
-  CircleGauge, Clock, Dumbbell, Flame, House, KeyRound, Layers, List, Mic, Moon, Plus, Repeat, Route, Settings, Sun, X,
+  CircleGauge, Clock, ClockCheck, Dumbbell, Flame, House, KeyRound, Layers, List, Mic, Moon, Plus, Repeat, Route, Settings, Sun,
+  Timer, X,
 } from 'lucide-react'
 import runUrl from '../assets/workout-icons/running.png'
 import liftUrl from '../assets/workout-icons/weightlift.png'
@@ -34,6 +35,10 @@ export const CloseIcon = wrap(X)
 export const MicIcon = wrap(Mic)
 export const CheckIcon = wrap(Check)
 export const ClockIcon = wrap(Clock)
+/** When it ended. */
+export const ClockEndIcon = wrap(ClockCheck)
+/** How long it took. */
+export const DurationIcon = wrap(Timer)
 export const FlameIcon = wrap(Flame)
 export const SetsIcon = wrap(Layers)
 export const RepsIcon = wrap(Repeat)
